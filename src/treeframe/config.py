@@ -51,6 +51,10 @@ class Config:
     min_rise_pts: float = 4.0
     min_drop_pts: float = 1.0
 
+    # Early exit (ASSUMPTIONS, fixed before its first run on real data)
+    macd_signal: int = 9
+    early_min_pts: float = 3.0  # $150 at 10 contracts
+
     # Evaluation
     holdout_frac: float = 0.20
     min_trades: int = 100

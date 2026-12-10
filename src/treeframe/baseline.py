@@ -20,6 +20,7 @@ import numpy as np
 from .clock import et_time, session_date
 from .config import Config
 from .engine import make_alert
+from .exits import RecordedSignals
 from .models import MINUTE, Bar, Setup, Side, Trade
 from .risk import RiskLimits
 from .simulator import Simulator
@@ -33,9 +34,10 @@ class BaselineResult:
     p_value: float  # share of random runs that did at least as well
 
 
-def simulate_one(bars: Sequence[Bar], i: int, side: Side, cfg: Config) -> Trade | None:
+def simulate_one(bars: Sequence[Bar], i: int, side: Side, cfg: Config,
+                 reversal=None) -> Trade | None:
     """Take a trade at the close of bar i, through the real simulator."""
-    sim = Simulator(cfg)
+    sim = Simulator(cfg, reversal)
     now = bars[i].ts + MINUTE
     sim.submit(make_alert(Setup(side, bars[i].close, "random"), now, bars[i].contract, cfg))
     for j in range(i + 1, len(bars)):
@@ -49,7 +51,8 @@ def simulate_one(bars: Sequence[Bar], i: int, side: Side, cfg: Config) -> Trade 
 class FastMarket:
     """Same answer as `simulate_one`, much faster. A test checks the two always agree."""
 
-    def __init__(self, bars: Sequence[Bar], cfg: Config):
+    def __init__(self, bars: Sequence[Bar], cfg: Config,
+                 recorded: RecordedSignals | None = None):
         self.cfg, self.bars, self.n = cfg, bars, len(bars)
         self.o, self.h, self.low, self.c = (
             np.array([getattr(b, k) for b in bars]) for k in ("open", "high", "low", "close"))
@@ -60,6 +63,8 @@ class FastMarket:
         # For each bar, where the next session or contract begins.
         pos = np.searchsorted(starts, np.arange(self.n), side="right")
         self.end = np.append(starts, self.n)[pos]
+        self.warn = recorded and {
+            s: np.array([recorded.by_time[b.ts][s] for b in bars]) for s in Side}
         self.cache: dict[tuple[int, Side], float | None] = {}
 
     def net(self, i: int, side: Side) -> float | None:
@@ -88,6 +93,13 @@ class FastMarket:
         hit = s * (best[j:m] - target) >= through
         late = t[j:m] + 1 - t[j] >= c.max_hold_min
         done = stopped | hit | late
+        if self.warn:
+            # A warning on candle k means leaving at the open of candle k + 1.
+            early = self.warn[s][j:m] & (s * (self.c[j:m] - entry) >= c.early_min_pts)
+            k = int(early.argmax()) if early.any() else None
+            if k is not None and not done[: k + 1].any() and j + k + 1 < end:
+                price = self.o[j + k + 1] - s * c.slip_pts
+                return self._usd(s, price, entry)
         if done.any():
             k = int(done.argmax())
             if stopped[k]:
@@ -100,6 +112,10 @@ class FastMarket:
             price = self.c[end - 1] - s * c.slip_pts
         else:
             return None  # the data ran out first
+        return self._usd(s, price, entry)
+
+    def _usd(self, s: Side, price: float, entry: float) -> float:
+        c = self.cfg
         return round(float(s * (price - entry) * c.point_value * c.contracts - c.commission_usd), 2)
 
 
@@ -141,3 +157,24 @@ def random_baseline(bars: Sequence[Bar], trades: Sequence[Trade], cfg: Config, r
         return None
     p = (1 + sum(a >= real_avg for a in avgs)) / (len(avgs) + 1)
     return BaselineResult(len(avgs), sum(avgs) / len(avgs), wins / total, p)
+
+
+def exit_effect(bars: Sequence[Bar], trades: Sequence[Trade], market: FastMarket,
+                runs: int = 2000, seed: int = 7) -> tuple[float, float, float] | None:
+    """Average dollars per trade gained by the early exit on EXACTLY the same entries.
+
+    Returns (average, low, high), with a 95% interval that resamples whole sessions.
+    """
+    index = {b.ts + MINUTE: i for i, b in enumerate(bars)}
+    diffs = defaultdict(list)
+    for t in trades:
+        early = market.net(index[t.alert_at], t.side)
+        if early is not None:
+            diffs[t.session].append(early - t.net_usd)
+    if len(diffs) < 2:
+        return None
+    sums = np.array([sum(d) for d in diffs.values()])
+    sizes = np.array([len(d) for d in diffs.values()])
+    pick = np.random.default_rng(seed).integers(0, len(sums), (runs, len(sums)))
+    lo, hi = np.percentile(sums[pick].sum(1) / sizes[pick].sum(1), [2.5, 97.5])
+    return float(sums.sum() / sizes.sum()), float(lo), float(hi)

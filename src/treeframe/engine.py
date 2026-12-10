@@ -38,9 +38,9 @@ class Engine:
     """One bar in, zero or one alert out. Phase 2's live loop will call `on_bar` too."""
 
     def __init__(self, strategies: Sequence[Strategy], cfg: Config,
-                 alerts_from: date | None = None):
+                 alerts_from: date | None = None, reversal=None):
         self.strategies, self.cfg, self.alerts_from = strategies, cfg, alerts_from
-        self.risk, self.sim, self.result = RiskLimits(cfg), Simulator(cfg), Result()
+        self.risk, self.sim, self.result = RiskLimits(cfg), Simulator(cfg, reversal), Result()
         self.contract: str | None = None
         self.last_ts: datetime | None = None
 
@@ -72,8 +72,8 @@ class Engine:
 
 
 def backtest(bars: Iterable[Bar], strategies: Sequence[Strategy], cfg: Config,
-             alerts_from: date | None = None) -> Result:
-    engine = Engine(strategies, cfg, alerts_from)
+             alerts_from: date | None = None, reversal=None) -> Result:
+    engine = Engine(strategies, cfg, alerts_from, reversal)
     for bar in bars:
         engine.on_bar(bar)
     return engine.result

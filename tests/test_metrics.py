@@ -48,7 +48,7 @@ def test_bootstrap_brackets_the_mean():
 def test_verdict_needs_every_condition():
     good, cfg = summarize(many([588, -325] * 100)), Config()
     assert verdict(good, BaselineResult(500, 0, 0, 0.001), cfg).startswith("PROMISING")
-    assert verdict(good, BaselineResult(500, 0, 0, 0.04), cfg) == "NO EDGE SHOWN"  # 5 tries
+    assert verdict(good, BaselineResult(500, 0, 0, 0.04), cfg) == "NO EDGE SHOWN"  # many tries
     bad = summarize(many([588, -325, -325] * 100))
     assert verdict(bad, BaselineResult(500, 0, 0, 0.001), cfg) == "NO EDGE SHOWN"
 

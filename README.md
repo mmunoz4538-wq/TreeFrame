@@ -4,7 +4,8 @@ Detects long and short setups in MES futures and tests honestly whether they wor
 **Alerts only. It never places orders.**
 
 **Status: Phase 1 (backtester).** Strategy V1 showed **no edge** on about 19 months of real MES data
-(730 trades, -$21.69 average), so it was rejected before risking any money. V2 is next. Rules are in [SPEC.md](SPEC.md); data options are in
+(730 trades, -$21.69 average), so it was rejected before risking any money. V2 and wider
+exits failed too. An early-exit rule is next. See the results log in [SPEC.md](SPEC.md). Rules are in [SPEC.md](SPEC.md); data options are in
 [docs/data-sources.md](docs/data-sources.md).
 
 ## Run it
@@ -37,6 +38,7 @@ each candle's **open** time. Add `--tz America/New_York` if the times have no UT
 
 Options worth trying:
 - `--strategy v2`: the weak-pullback strategy.
+- `--strategy early-exit`: V1 that takes profit when momentum or a candle turns.
 - `--entry-delay 0` or `2`: how much does being slower cost?
 - `--stop 300 --target 300`: try other exits. Every run is logged in `reports/experiments.csv`.
 - `--unlock-holdout`: the final exam. Use it **once**, when you have finished changing rules.

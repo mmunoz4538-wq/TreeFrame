@@ -59,6 +59,24 @@ Both versions run so we can see whether RSI and MACD add anything.
 | V1 long | 429 | 40.3% | -$9.78 | No edge shown |
 | V1 short | 359 | 35.4% | -$37.58 | No edge shown |
 | V1 both | 730 | 38.4% | -$21.69 | No edge shown |
+| V2 long | 587 | 36.1% | -$49.10 | No edge shown |
+| V2 long with RSI+MACD | 224 | 38.8% | -$41.27 | No edge shown |
+| V1 long, 15/40 point exits | 344 | 50.3% | -$20.52 | No edge shown |
+| V1 short, 15/40 point exits | 284 | 43.0% | -$36.50 | No edge shown |
+| V1 both, 15/40 point exits | 555 | 46.3% | -$32.99 | No edge shown |
+
+## 2d. Early exit
+
+Marco often leaves by hand when the move looks finished, so this tests that. Every number is `[A]`
+and was fixed **before** its first real-data run. The stop and target stay at $300 and $600.
+
+While a trade is at least **3 points ($150) in profit**, leave at the **next 1m candle's open** (with
+1 tick of slippage) if a closed candle shows **either**:
+- *Candle:* a V1 pattern against the trade (engulfing, hammer/shooting star, inside-bar break)
+- *Momentum:* MACD(12, 26, 9) crosses its signal line against the trade
+
+The main result is the **same-entry comparison**: identical entries, with and without early exit.
+It assumes Marco is at the chart during a trade. An emailed exit would be slower.
 
 ## 3. Simulation rules
 
@@ -79,7 +97,7 @@ target. Timeouts make the true figure higher.
   time it is opened gets recorded.
 - **Baseline:** random entries with the same side, half-hour of day, bracket and costs, 500 times.
 - Verdict is "promising" only with 100+ trades, an average-profit 95% CI above $0, **and** less than
-  1% odds of random matching it (5% split over the 5 ideas tested so far). Each new idea raises the
+  0.5% odds of random matching it (5% split over the 11 ideas tested so far). Each new idea raises the
   bar. Otherwise the report says there is no edge.
 
 ## 5. Folder structure
@@ -96,6 +114,7 @@ src/treeframe/
   strategy_v2.py V2 rules (section 2b)
   risk.py        the limits in section 1
   simulator.py   section 3
+  exits.py       early exit (section 2d)
   engine.py      connects them; the live system will call Engine.on_bar too
   metrics.py  baseline.py  holdout.py  report.py    section 4
   data/          swappable sources: CSV, Massive, Databento, fake
@@ -109,7 +128,7 @@ src/treeframe/
 | Bar | ts (open time, UTC), open, high, low, close, volume, contract |
 | Setup | side, price, reason |
 | Alert | id, side, created_at, expires_at, session, entry, stop, target, reason, contract, status (pending, filled, not_filled) |
-| Trade | alert_id, side, session, alert_at, entry_ts, entry, exit_ts, exit, outcome (target, stop, timeout), ambiguous, net_usd, reason |
+| Trade | alert_id, side, session, alert_at, entry_ts, entry, exit_ts, exit, outcome (target, stop, early, timeout), ambiguous, net_usd, reason |
 
 Alert and Trade become database tables in Phase 2 and 3. `alert_id` links prediction to result.
 

@@ -9,12 +9,13 @@ from pathlib import Path
 
 import pandas as pd
 
-from .baseline import FastMarket, random_baseline
+from .baseline import FastMarket, exit_effect, random_baseline
 from .clock import session_date
 from .config import Config
 from .data.base import DataError, is_fake, to_bars
 from .data.csv_source import CsvSource
 from .engine import backtest
+from .exits import RecordedSignals, ReversalSignals
 from .holdout import Holdout
 from .metrics import summarize
 from .models import Side
@@ -30,6 +31,13 @@ def variants(name: str, cfg: Config) -> dict[str, list]:
             "V2": [WeakPullbackStrategy(Side.LONG, cfg, use_momentum=False)],
             "V2 with RSI+MACD": [WeakPullbackStrategy(Side.LONG, cfg, use_momentum=True)],
             "V1 long": [v1_long],
+        }
+    if name == "early-exit":
+        return {
+            "Long fixed": [v1_long],
+            "Long early": [PullbackStrategy(Side.LONG, cfg)],
+            "Short early": [PullbackStrategy(Side.SHORT, cfg)],
+            "Both early": [PullbackStrategy(s, cfg) for s in Side],
         }
     both = [PullbackStrategy(s, cfg) for s in Side]
     return {"Long": [v1_long], "Short": [PullbackStrategy(Side.SHORT, cfg)], "Both": both}
@@ -100,17 +108,27 @@ def cmd_backtest(a) -> None:
     out = Path(a.out)
     out.mkdir(parents=True, exist_ok=True)
     market = FastMarket(bars, cfg)
+    early_market = effects = None
+    if a.strategy == "early-exit":
+        recorded = RecordedSignals(bars, cfg)
+        early_market, effects = FastMarket(bars, cfg, recorded), {}
     for name, strategies in variants(a.strategy, cfg).items():
         print(f"Testing {name}...", flush=True)
-        r = backtest(bars, strategies, cfg, start)
+        early = name.endswith(" early")
+        r = backtest(bars, strategies, cfg, start, ReversalSignals(cfg) if early else None)
         results[name] = (r, random_baseline(bars, r.trades, cfg, a.runs, alerts_from=start,
-                                            market=market))
+                                            market=early_market if early else market))
+        if name == "Long fixed":
+            effects["Long"] = exit_effect(bars, r.trades, early_market)
+            shorts = backtest(bars, [PullbackStrategy(Side.SHORT, cfg)], cfg, start)
+            effects["Short"] = exit_effect(bars, shorts.trades, early_market)
         rows = [asdict(t) | {"side": t.side.name} for t in r.trades]
         slug = re.sub(r"[^a-z0-9]+", "_", name.lower())
         pd.DataFrame(rows).to_csv(out / f"trades_{slug}.csv", index=False)
     days = {session_date(b.ts) for b in bars}
     sessions = len([d for d in days if start is None or d >= start])
-    text = build(results, cfg, fake=is_fake(df), segment=segment, sessions=sessions)
+    text = build(results, cfg, fake=is_fake(df), segment=segment, sessions=sessions,
+                 effects=effects)
     log_experiment(out / "experiments.csv", cfg, segment, results)
     (out / ("report.md" if a.strategy == "v1" else f"report_{a.strategy}.md")).write_text(text)
     print(text)
@@ -136,7 +154,7 @@ def main(argv: list[str] | None = None) -> int:
 
     b = sub.add_parser("backtest", help="test the strategy")
     b.add_argument("--csv", default="sample_data/FAKE_mes_1m.csv.gz")
-    b.add_argument("--strategy", choices=["v1", "v2"], default="v1")
+    b.add_argument("--strategy", choices=["v1", "v2", "early-exit"], default="v1")
     b.add_argument("--tz", default="UTC", help="timezone of timestamps that have no offset")
     b.add_argument("--entry-delay", type=int, default=Config.entry_delay_min,
                    choices=range(Config.alert_expiry_min + 1), metavar="MIN")

@@ -15,6 +15,7 @@ class Side(IntEnum):
 class Outcome(StrEnum):
     TARGET = "target"
     STOP = "stop"
+    EARLY = "early"  # took profit on a reversal warning
     TIMEOUT = "timeout"  # max hold time, session end, or contract roll
 
 
