@@ -55,6 +55,10 @@ class Config:
     macd_signal: int = 9
     early_min_pts: float = 3.0  # $150 at 10 contracts
 
+    # Evening dip buy (from the research report, fixed before its first run here)
+    dip_rsi: float = 10.0
+    dip_warmup_days: int = 20
+
     # Evaluation
     holdout_frac: float = 0.20
     min_trades: int = 100

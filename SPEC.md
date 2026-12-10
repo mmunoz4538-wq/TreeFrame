@@ -52,7 +52,9 @@ Uses 1-minute candles, with the same exits, alert window and limits as V1.
 
 Both versions run so we can see whether RSI and MACD add anything.
 
-## 2c. Results log (research data only, holdout unopened)
+## 2c. Results log (holdout unopened)
+
+First look, December 2024 to July 2026:
 
 | Strategy | Trades | Win rate | Avg per trade | Verdict |
 |---|---:|---:|---:|---|
@@ -64,6 +66,17 @@ Both versions run so we can see whether RSI and MACD add anything.
 | V1 long, 15/40 point exits | 344 | 50.3% | -$20.52 | No edge shown |
 | V1 short, 15/40 point exits | 284 | 43.0% | -$36.50 | No edge shown |
 | V1 both, 15/40 point exits | 555 | 46.3% | -$32.99 | No edge shown |
+| V1 long, early exit | 519 | 54.5% | -$29.97 | No edge shown |
+| V1 short, early exit | 399 | 49.4% | -$42.71 | No edge shown |
+| V1 both, early exit | 846 | 52.5% | -$34.07 | No edge shown |
+
+Unseen years, May 2019 to December 2024 (Databento). **V1 is retired.**
+
+| Strategy | Trades | Win rate | Avg per trade | Random entries | Verdict |
+|---|---:|---:|---:|---:|---|
+| V1 long | 1,425 | 42.7% | -$26.89 | -$35.74 | No edge shown |
+| V1 short | 1,188 | 34.8% | -$58.60 | -$50.55 | No edge shown |
+| V1 both | 2,406 | 39.2% | -$41.82 | -$43.06 | No edge shown |
 
 ## 2d. Early exit
 
@@ -77,6 +90,24 @@ While a trade is at least **3 points ($150) in profit**, leave at the **next 1m 
 
 The main result is the **same-entry comparison**: identical entries, with and without early exit.
 It assumes Marco is at the chart during a trade. An emailed exit would be slower.
+
+## 2e. Evening dip buy (longs only)
+
+From the research report in the project. Fixed **before** its first run here.
+
+1. **Dip:** at the 4:00 PM New York close, Monday to Thursday, the 2-day Wilder RSI of daily closes
+   is under 10. MES's price at 4:00 PM stands in for the S&P's. Needs 20 days of history.
+2. **Skip** if the next day is a stock market holiday or half day.
+3. **Buy** at 6:01 PM New York (3:01 PM Pacific), just after the reopen.
+4. **Exit** at a 20-point stop, a 40-point target, or 3:55 PM the next day.
+5. **Size:** 3 contracts ($300 risk, $600 target).
+
+A no-stop version with 1 contract runs beside it **for reference only**, to show whether the idea
+works before the stop changes it. Random comparisons use other eligible nights.
+
+**Caveats:** the report already studied most of these years on SPY, so they are not truly unseen.
+Only a forward test can confirm it. The report scaled its stop with price; this one is a fixed 20
+points. Price gaps at contract rolls are removed, so a roll can't look like a dip.
 
 ## 3. Simulation rules
 
@@ -97,7 +128,7 @@ target. Timeouts make the true figure higher.
   time it is opened gets recorded.
 - **Baseline:** random entries with the same side, half-hour of day, bracket and costs, 500 times.
 - Verdict is "promising" only with 100+ trades, an average-profit 95% CI above $0, **and** less than
-  0.5% odds of random matching it (5% split over the 11 ideas tested so far). Each new idea raises the
+  0.4% odds of random matching it (5% split over the 13 ideas tested so far). Each new idea raises the
   bar. Otherwise the report says there is no edge.
 
 ## 5. Folder structure
@@ -112,6 +143,8 @@ src/treeframe/
   patterns.py    candlestick triggers
   strategy.py    V1 rules (section 2)
   strategy_v2.py V2 rules (section 2b)
+  strategy_dip.py dip buy rules (section 2e)
+  market_calendar.py  holidays and half days
   risk.py        the limits in section 1
   simulator.py   section 3
   exits.py       early exit (section 2d)

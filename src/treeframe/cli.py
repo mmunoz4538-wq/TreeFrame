@@ -21,10 +21,14 @@ from .metrics import summarize
 from .models import Side
 from .report import build
 from .strategy import PullbackStrategy
+from .strategy_dip import DipBuyStrategy, dip_config, is_dip_night
 from .strategy_v2 import WeakPullbackStrategy
 
 
 def variants(name: str, cfg: Config) -> dict[str, list]:
+    if name == "dip":
+        return {"Dip buy 20/40, 3 contracts": [DipBuyStrategy(cfg)],
+                "Dip buy no stop, 1 contract": [DipBuyStrategy(cfg)]}
     v1_long = PullbackStrategy(Side.LONG, cfg)
     if name == "v2":
         return {
@@ -75,7 +79,8 @@ def cmd_fetch(a) -> None:
     print(f"Wrote {len(df):,} candles to {a.out}")
 
 
-def log_experiment(path: Path, cfg: Config, segment: str, results: dict) -> None:
+def log_experiment(path: Path, cfg: Config, segment: str, results: dict,
+                   configs: dict | None = None) -> None:
     """Every variation tried gets written down: try enough and one looks good by luck."""
     rows = []
     for name, (r, _) in results.items():
@@ -83,7 +88,7 @@ def log_experiment(path: Path, cfg: Config, segment: str, results: dict) -> None
         rows.append({"run_at": datetime.now(UTC).isoformat(timespec="seconds"), "variant": name,
                      "segment": segment, "trades": s.n, "win_rate": round(s.win_rate, 4),
                      "avg_usd": round(s.avg, 2), "profit_factor": round(s.profit_factor, 3),
-                     **cfg.as_dict()})
+                     **(configs or {}).get(name, cfg).as_dict()})
     pd.DataFrame(rows).to_csv(path, mode="a", header=not path.exists(), index=False)
 
 
@@ -107,17 +112,25 @@ def cmd_backtest(a) -> None:
     results = {}
     out = Path(a.out)
     out.mkdir(parents=True, exist_ok=True)
-    market = FastMarket(bars, cfg)
+    dip = a.strategy == "dip"
+    configs = {}  # only the dip buy's two versions differ in settings
+    if dip:
+        base = Config()
+        cfg = dip_config(base)
+        configs["Dip buy no stop, 1 contract"] = dip_config(base, stop=False)
+    markets = {c: FastMarket(bars, c) for c in {cfg, *configs.values()}}
     early_market = effects = None
     if a.strategy == "early-exit":
         recorded = RecordedSignals(bars, cfg)
         early_market, effects = FastMarket(bars, cfg, recorded), {}
     for name, strategies in variants(a.strategy, cfg).items():
         print(f"Testing {name}...", flush=True)
-        early = name.endswith(" early")
-        r = backtest(bars, strategies, cfg, start, ReversalSignals(cfg) if early else None)
-        results[name] = (r, random_baseline(bars, r.trades, cfg, a.runs, alerts_from=start,
-                                            market=early_market if early else market))
+        early, c = name.endswith(" early"), configs.get(name, cfg)
+        r = backtest(bars, strategies, c, start, ReversalSignals(cfg) if early else None)
+        results[name] = (r, random_baseline(
+            bars, r.trades, c, a.runs, alerts_from=start,
+            market=early_market if early else markets[c],
+            pool_filter=is_dip_night if dip else None))
         if name == "Long fixed":
             effects["Long"] = exit_effect(bars, r.trades, early_market)
             shorts = backtest(bars, [PullbackStrategy(Side.SHORT, cfg)], cfg, start)
@@ -129,7 +142,7 @@ def cmd_backtest(a) -> None:
     sessions = len([d for d in days if start is None or d >= start])
     text = build(results, cfg, fake=is_fake(df), segment=segment, sessions=sessions,
                  effects=effects)
-    log_experiment(out / "experiments.csv", cfg, segment, results)
+    log_experiment(out / "experiments.csv", cfg, segment, results, configs)
     (out / ("report.md" if a.strategy == "v1" else f"report_{a.strategy}.md")).write_text(text)
     print(text)
 
@@ -154,7 +167,7 @@ def main(argv: list[str] | None = None) -> int:
 
     b = sub.add_parser("backtest", help="test the strategy")
     b.add_argument("--csv", default="sample_data/FAKE_mes_1m.csv.gz")
-    b.add_argument("--strategy", choices=["v1", "v2", "early-exit"], default="v1")
+    b.add_argument("--strategy", choices=["v1", "v2", "early-exit", "dip"], default="v1")
     b.add_argument("--tz", default="UTC", help="timezone of timestamps that have no offset")
     b.add_argument("--entry-delay", type=int, default=Config.entry_delay_min,
                    choices=range(Config.alert_expiry_min + 1), metavar="MIN")

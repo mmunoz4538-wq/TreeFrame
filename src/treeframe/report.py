@@ -10,12 +10,18 @@ from .metrics import Summary, summarize
 from .models import Outcome
 
 # Every idea tested gives luck another chance, so the bar rises with each one. ADD TO THIS COUNT.
-IDEAS_TESTED = 11  # V1 x3, V2 x2, V1 with a 15/40 bracket x3, V1 with early exit x3
+IDEAS_TESTED = 13  # V1 x3, V2 x2, V1 15/40 exits x3, V1 early exit x3, dip buy x2
 P_LIMIT = 0.05 / IDEAS_TESTED
 
 
 def timeout_avg(trades) -> float:
     nets = [t.net_usd for t in trades if t.outcome == Outcome.TIMEOUT]
+    return sum(nets) / len(nets) if nets else 0.0
+
+
+def avg_without_best(trades) -> float:
+    """If one lucky trade carries the result, this shows it."""
+    nets = sorted(t.net_usd for t in trades)[:-1]
     return sum(nets) / len(nets) if nets else 0.0
 
 
@@ -51,13 +57,14 @@ def build(results: dict[str, tuple[Result, BaselineResult | None]], cfg: Config,
         return f"{lo:,.0f} to {hi:,.0f}" if sums[k].n and abs(lo) != float("inf") else "n/a"
 
     row("Alerts", lambda k: str(len(results[k][0].alerts)))
-    row("Alerts per session", lambda k: f"{len(results[k][0].alerts) / sessions:.1f}"
+    row("Alerts per session", lambda k: f"{len(results[k][0].alerts) / sessions:.2f}"
         if sessions else "n/a")
     row("Trades (filled)", lambda k: str(sums[k].n))
     row("Win rate", lambda k: f"{sums[k].win_rate:.1%}")
     row("Win rate 95% CI", lambda k: "{:.1%} to {:.1%}".format(*sums[k].win_ci))
     row("Avg profit / trade ($)", lambda k: f"{sums[k].avg:,.2f}")
     row("Avg profit 95% CI ($)", ci)
+    row("Avg without best trade ($)", lambda k: f"{avg_without_best(results[k][0].trades):,.2f}")
     row("Total ($)", lambda k: f"{sums[k].total:,.0f}")
     row("Profit factor", lambda k: f"{sums[k].profit_factor:.2f}")
     row("Max drawdown ($)", lambda k: f"{sums[k].max_drawdown:,.0f}")

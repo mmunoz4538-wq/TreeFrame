@@ -126,14 +126,17 @@ def bucket(ts: datetime) -> tuple[int, int]:
 
 def random_baseline(bars: Sequence[Bar], trades: Sequence[Trade], cfg: Config, runs: int = 500,
                     seed: int = 11, alerts_from: date | None = None,
-                    market: FastMarket | None = None) -> BaselineResult | None:
+                    market: FastMarket | None = None,
+                    pool_filter=None) -> BaselineResult | None:
     if not trades:
         return None
     market = market or FastMarket(bars, cfg)
     risk, pool = RiskLimits(cfg), defaultdict(list)
     for i, b in enumerate(bars):
         now = b.ts + MINUTE
-        if risk.in_window(now) and (alerts_from is None or session_date(now) >= alerts_from):
+        if not risk.in_window(now) or (alerts_from and session_date(now) < alerts_from):
+            continue
+        if pool_filter is None or pool_filter(now):
             pool[bucket(now)].append(i)
 
     rng = random.Random(seed)
@@ -143,6 +146,8 @@ def random_baseline(bars: Sequence[Bar], trades: Sequence[Trade], cfg: Config, r
         pnl = []
         for t in trades:
             options = pool[bucket(t.alert_at)]
+            if not options:
+                continue
             for _attempt in range(50):
                 net = market.net(rng.choice(options), t.side)
                 if net is not None:
