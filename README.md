@@ -4,8 +4,8 @@ Detects long and short setups in MES futures and tests honestly whether they wor
 **Alerts only. It never places orders.**
 
 **Status: Phase 1 (backtester).** No strategy has shown an edge yet. V1 was retired after losing
-money on 5½ unseen years of real MES data (2,406 trades, -$41.82 average). An evening dip buy is
-being checked on foreign indexes. See the results log in [SPEC.md](SPEC.md).
+money on 5½ unseen years of real MES data (2,406 trades, -$41.82 average). An evening dip buy
+passed a one-time test on foreign indexes, with cautions, and has earned a simulated trial. See the results log in [SPEC.md](SPEC.md).
 
 ## Run it
 

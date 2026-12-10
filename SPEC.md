@@ -78,6 +78,8 @@ First look, December 2024 to July 2026:
 | V1 long, 15/40 point exits | 344 | 50.3% | -$20.52 | No edge shown |
 | V1 short, 15/40 point exits | 284 | 43.0% | -$36.50 | No edge shown |
 | V1 both, 15/40 point exits | 555 | 46.3% | -$32.99 | No edge shown |
+| V1 long, 30/60 point exits | 341 | 53.7% | -$24.92 | No edge shown |
+| V1 short, 30/60 point exits | 268 | 44.8% | -$38.88 | No edge shown |
 | V1 long, early exit | 519 | 54.5% | -$29.97 | No edge shown |
 | V1 short, early exit | 399 | 49.4% | -$42.71 | No edge shown |
 | V1 both, early exit | 846 | 52.5% | -$34.07 | No edge shown |
@@ -142,6 +144,27 @@ buy earns a simulated MES trial with a 59-point stop. It does not prove an edge.
 Buying the next open and selling that close is reported for reference only. It misses the overnight
 move, and some free data copies the prior close into the open.
 
+### Result: PASS (scored once, December 10, 2026)
+
+| Close to close | Dip trades | Dip avg | Ordinary avg | Gap | t |
+|---|---:|---:|---:|---:|---:|
+| 2010-17 | 351 | +0.239% | +0.008% | +0.231% | 3.00 |
+| 2018-25 | 331 | +0.118% | +0.013% | +0.105% | 1.30 |
+| **All years** | **682** | **+0.181%** | **+0.011%** | **+0.170%** | **3.05** |
+| Nikkei 225 alone | 324 | +0.223% | +0.028% | +0.195% | 1.88 |
+| DAX alone | 314 | +0.127% | +0.037% | +0.091% | 0.95 |
+| FTSE 100 alone | 345 | -0.002% | +0.024% | -0.026% | -0.38 |
+
+Without the best 1% of dip trades, the gap is +0.119%. Open to close, for reference: +0.048%
+(t 1.12), but Yahoo's FTSE opens copy the prior close on 99.5% of days. All before trading costs.
+
+**Cautions.** The pass stands, but these weaken it:
+- The later half is under half as strong, and not significant alone. No market reaches t 2 alone.
+- **The one-trade-per-date rule matters a lot.** Counting every signal equally, dips averaged 0.113%
+  instead of 0.181%. That means dates when two or three markets dipped together returned about
+  -0.04% on average, so the gain came from dips in a single market. Worldwide selloffs may be the
+  ones most like an MES dip. Checking this is **UNTESTED**.
+
 ## 3. Simulation rules
 
 - Decisions use closed candles only. A swing low is known only after 3 more candles close.
@@ -161,8 +184,13 @@ target. Timeouts make the true figure higher.
   time it is opened gets recorded.
 - **Baseline:** random entries with the same side, half-hour of day, bracket and costs, 500 times.
 - Verdict is "promising" only with 100+ trades, an average-profit 95% CI above $0, **and** less than
-  0.4% odds of random matching it (5% split over the 13 ideas tested so far). Each new idea raises the
+  0.3% odds of random matching it (5% split over the 17 ideas tested so far). Each new idea raises the
   bar. Otherwise the report says there is no edge.
+- **Count of ideas:** V1 x3, V2 x2, V1 15/40 x3, V1 30/60 x3, V1 early exit x3, dip buy x2, foreign
+  dip x1 = **17**. A separate review also estimated 150 V1 entry filters and 27 exits. The 59-point
+  dip stop is one of those 27, so it was picked from the same data.
+- **Risk limit:** at most $300 a trade, costs included. V1's 10 contracts break this (about $325 when
+  stopped). One contract with a 59-point stop loses $297.47.
 
 ## 5. Folder structure
 
