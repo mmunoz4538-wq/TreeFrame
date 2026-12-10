@@ -3,8 +3,8 @@
 Detects long and short setups in MES futures and tests honestly whether they work.
 **Alerts only. It never places orders.**
 
-**Status: Phase 1 (backtester).** No real market data has been tested yet, so there are no real
-results. Rules are in [SPEC.md](SPEC.md); data options are in
+**Status: Phase 1 (backtester).** Strategy V1 showed **no edge** on about 19 months of real MES data
+(730 trades, -$21.69 average), so it was rejected before risking any money. V2 is next. Rules are in [SPEC.md](SPEC.md); data options are in
 [docs/data-sources.md](docs/data-sources.md).
 
 ## Run it
@@ -17,7 +17,7 @@ source .venv/bin/activate        # Windows: .venv\Scripts\activate
 pip install -e ".[dev]"
 
 pytest                           # run the tests
-treeframe backtest               # backtest on FAKE data, about 30 seconds
+treeframe backtest               # backtest on FAKE data, a few seconds
 ```
 
 The report goes to `reports/report.md`, with a CSV of trades for each variant.
@@ -36,6 +36,7 @@ Have a CSV already? It needs the columns `ts,open,high,low,close,volume,contract
 each candle's **open** time. Add `--tz America/New_York` if the times have no UTC offset.
 
 Options worth trying:
+- `--strategy v2`: the weak-pullback strategy.
 - `--entry-delay 0` or `2`: how much does being slower cost?
 - `--stop 300 --target 300`: try other exits. Every run is logged in `reports/experiments.csv`.
 - `--unlock-holdout`: the final exam. Use it **once**, when you have finished changing rules.

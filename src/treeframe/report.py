@@ -7,9 +7,16 @@ from .baseline import BaselineResult
 from .config import Config
 from .engine import Result
 from .metrics import Summary, summarize
+from .models import Outcome
 
-VARIANTS = 3  # long, short, both. Testing 3 things gives luck 3 chances, so raise the bar.
-P_LIMIT = 0.05 / VARIANTS
+# Every idea tested gives luck another chance, so the bar rises with each one. ADD TO THIS COUNT.
+IDEAS_TESTED = 5  # V1 long, V1 short, V1 both, V2 plain, V2 with RSI and MACD
+P_LIMIT = 0.05 / IDEAS_TESTED
+
+
+def timeout_avg(trades) -> float:
+    nets = [t.net_usd for t in trades if t.outcome == Outcome.TIMEOUT]
+    return sum(nets) / len(nets) if nets else 0.0
 
 
 def verdict(s: Summary, base: BaselineResult | None, cfg: Config) -> str:
@@ -55,6 +62,7 @@ def build(results: dict[str, tuple[Result, BaselineResult | None]], cfg: Config,
     row("Max drawdown ($)", lambda k: f"{sums[k].max_drawdown:,.0f}")
     row("Target / stop / timeout", lambda k: " / ".join(
         str(sums[k].outcomes.get(o, 0)) for o in ("target", "stop", "timeout")))
+    row("Avg timeout result ($)", lambda k: f"{timeout_avg(results[k][0].trades):,.0f}")
     row("Both hit in one candle", lambda k: str(sums[k].ambiguous))
     row("Random: avg ($)", lambda k: base(k, lambda b: f"{b.mean_avg:,.2f}"))
     row("Random: win rate", lambda k: base(k, lambda b: f"{b.mean_win_rate:.1%}"))

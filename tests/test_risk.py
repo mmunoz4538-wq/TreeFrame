@@ -6,6 +6,7 @@ from helpers import at
 from treeframe.engine import backtest
 from treeframe.models import Side
 from treeframe.risk import RiskLimits
+from treeframe.strategy import PullbackStrategy
 
 
 def test_three_alerts_then_stop(cfg):
@@ -27,7 +28,7 @@ def test_window_busy_and_cooldown(cfg):
 
 
 def test_limits_hold_in_a_full_backtest(fake_bars, cfg):
-    res = backtest(fake_bars, [Side.LONG, Side.SHORT], cfg)
+    res = backtest(fake_bars, [PullbackStrategy(s, cfg) for s in Side], cfg)
     assert max(Counter(a.session for a in res.alerts).values()) <= 3
     for a, b in zip(res.trades, res.trades[1:], strict=False):
         assert b.alert_at - a.exit_ts >= timedelta(minutes=cfg.cooldown_min)

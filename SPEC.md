@@ -1,4 +1,4 @@
-# TreeFrame spec (V1)
+# TreeFrame spec
 
 Finds long and short setups in MES, alerts by email, and records how each one turns out.
 **It never places orders.** `[A]` marks an assumption to confirm or change. Every number lives in
@@ -15,7 +15,7 @@ Finds long and short setups in MES, alerts by email, and records how each one tu
 | Cooldown | 10 minutes after a trade closes `[A]` |
 | Max hold | 4 hours, never across the daily break or a contract roll `[A]` |
 
-## 2. Strategy rules
+## 2. Strategy V1: trend pullback
 
 All three steps must be true when a 1-minute candle closes. This is the long version.
 **Short is the same code run on an upside-down chart**, so the two can't drift apart.
@@ -35,6 +35,31 @@ and price closes back above it. Levels are:
   wick, 1 to 3 points tall. It dies when a 5m candle closes below it, or after one trading day.
 - *Session VWAP*, restarted at 18:00 New York.
 
+## 2b. Strategy V2: weak pullback (longs only)
+
+From Marco's VWAP essay. Every number is `[A]` and was fixed **before** V2's first real-data run.
+Uses 1-minute candles, with the same exits, alert window and limits as V1.
+
+1. **Direction:** every close since the high is above session VWAP.
+2. **High:** price makes a top, higher than the 2 candles on each side, after rising at least
+   4 points within 30 candles.
+3. **Weak dip:** within 20 candles, price falls at least 1 point but gives back less than 40% of
+   that rise, without making a new high.
+4. **Trigger:** a 1m candle closes above the previous candle's high. One alert per top.
+
+**The RSI+MACD version also needs:** RSI(14) and MACD(12, 26) to top within 5 candles of each other
+(RSI within 5 of the price top), then RSI to fall at least 15 points.
+
+Both versions run so we can see whether RSI and MACD add anything.
+
+## 2c. Results log (research data only, holdout unopened)
+
+| Strategy | Trades | Win rate | Avg per trade | Verdict |
+|---|---:|---:|---:|---|
+| V1 long | 429 | 40.3% | -$9.78 | No edge shown |
+| V1 short | 359 | 35.4% | -$37.58 | No edge shown |
+| V1 both | 730 | 38.4% | -$21.69 | No edge shown |
+
 ## 3. Simulation rules
 
 - Decisions use closed candles only. A swing low is known only after 3 more candles close.
@@ -45,7 +70,8 @@ and price closes back above it. Levels are:
 - Stop and target are measured from the real fill, as a platform bracket order would.
 - If one candle hits both stop and target, it counts as a loss.
 
-Break-even win rate: 33.3% before costs, **about 35.6% after**.
+Break-even win rate: 33.3% before costs, **about 35.6% after**, if every trade hits its stop or
+target. Timeouts make the true figure higher.
 
 ## 4. Evaluation rules
 
@@ -53,8 +79,8 @@ Break-even win rate: 33.3% before costs, **about 35.6% after**.
   time it is opened gets recorded.
 - **Baseline:** random entries with the same side, half-hour of day, bracket and costs, 500 times.
 - Verdict is "promising" only with 100+ trades, an average-profit 95% CI above $0, **and** less than
-  1.7% odds of random matching it (5% split over 3 tests: long, short, both). Otherwise the report
-  says there is no edge.
+  1% odds of random matching it (5% split over the 5 ideas tested so far). Each new idea raises the
+  bar. Otherwise the report says there is no edge.
 
 ## 5. Folder structure
 
@@ -66,7 +92,8 @@ src/treeframe/
   candles.py     1m to 5m and 15m
   indicators.py  VWAP, trend, zones
   patterns.py    candlestick triggers
-  strategy.py    the rules in section 2
+  strategy.py    V1 rules (section 2)
+  strategy_v2.py V2 rules (section 2b)
   risk.py        the limits in section 1
   simulator.py   section 3
   engine.py      connects them; the live system will call Engine.on_bar too

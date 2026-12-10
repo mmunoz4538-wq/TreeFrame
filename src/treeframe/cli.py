@@ -1,6 +1,7 @@
 """Command line: sample, fetch, backtest."""
 
 import argparse
+import re
 import sys
 from dataclasses import asdict, replace
 from datetime import UTC, date, datetime, timedelta
@@ -8,7 +9,7 @@ from pathlib import Path
 
 import pandas as pd
 
-from .baseline import random_baseline
+from .baseline import FastMarket, random_baseline
 from .clock import session_date
 from .config import Config
 from .data.base import DataError, is_fake, to_bars
@@ -18,8 +19,21 @@ from .holdout import Holdout
 from .metrics import summarize
 from .models import Side
 from .report import build
+from .strategy import PullbackStrategy
+from .strategy_v2 import WeakPullbackStrategy
 
-VARIANTS = {"Long": [Side.LONG], "Short": [Side.SHORT], "Both": [Side.LONG, Side.SHORT]}
+
+def variants(name: str, cfg: Config) -> dict[str, list]:
+    v1_long = PullbackStrategy(Side.LONG, cfg)
+    if name == "v2":
+        return {
+            "V2": [WeakPullbackStrategy(Side.LONG, cfg, use_momentum=False)],
+            "V2 with RSI+MACD": [WeakPullbackStrategy(Side.LONG, cfg, use_momentum=True)],
+            "V1 long": [v1_long],
+        }
+    both = [PullbackStrategy(s, cfg) for s in Side]
+    return {"Long": [v1_long], "Short": [PullbackStrategy(Side.SHORT, cfg)], "Both": both}
+
 
 
 def cmd_sample(a) -> None:
@@ -85,16 +99,20 @@ def cmd_backtest(a) -> None:
     results = {}
     out = Path(a.out)
     out.mkdir(parents=True, exist_ok=True)
-    for name, sides in VARIANTS.items():
-        r = backtest(bars, sides, cfg, start)
-        results[name] = (r, random_baseline(bars, r.trades, cfg, a.runs, alerts_from=start))
+    market = FastMarket(bars, cfg)
+    for name, strategies in variants(a.strategy, cfg).items():
+        print(f"Testing {name}...", flush=True)
+        r = backtest(bars, strategies, cfg, start)
+        results[name] = (r, random_baseline(bars, r.trades, cfg, a.runs, alerts_from=start,
+                                            market=market))
         rows = [asdict(t) | {"side": t.side.name} for t in r.trades]
-        pd.DataFrame(rows).to_csv(out / f"trades_{name.lower()}.csv", index=False)
+        slug = re.sub(r"[^a-z0-9]+", "_", name.lower())
+        pd.DataFrame(rows).to_csv(out / f"trades_{slug}.csv", index=False)
     days = {session_date(b.ts) for b in bars}
     sessions = len([d for d in days if start is None or d >= start])
     text = build(results, cfg, fake=is_fake(df), segment=segment, sessions=sessions)
     log_experiment(out / "experiments.csv", cfg, segment, results)
-    (out / "report.md").write_text(text)
+    (out / ("report.md" if a.strategy == "v1" else f"report_{a.strategy}.md")).write_text(text)
     print(text)
 
 
@@ -118,6 +136,7 @@ def main(argv: list[str] | None = None) -> int:
 
     b = sub.add_parser("backtest", help="test the strategy")
     b.add_argument("--csv", default="sample_data/FAKE_mes_1m.csv.gz")
+    b.add_argument("--strategy", choices=["v1", "v2"], default="v1")
     b.add_argument("--tz", default="UTC", help="timezone of timestamps that have no offset")
     b.add_argument("--entry-delay", type=int, default=Config.entry_delay_min,
                    choices=range(Config.alert_expiry_min + 1), metavar="MIN")

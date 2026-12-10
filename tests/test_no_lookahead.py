@@ -8,8 +8,11 @@ from helpers import bar
 from treeframe.engine import Engine, backtest
 from treeframe.indicators import SupportZones
 from treeframe.models import MINUTE, Side
+from treeframe.strategy import PullbackStrategy
 
-BOTH = [Side.LONG, Side.SHORT]
+
+def run(bars, cfg):
+    return backtest(bars, [PullbackStrategy(s, cfg) for s in Side], cfg)
 
 
 def key(alerts):
@@ -18,8 +21,8 @@ def key(alerts):
 
 @pytest.mark.parametrize("cut", [3000, 5555, 9001, 12345])
 def test_hiding_the_future_changes_nothing(fake_bars, cfg, cut):
-    full = backtest(fake_bars, BOTH, cfg)
-    part = backtest(fake_bars[:cut], BOTH, cfg)
+    full = run(fake_bars, cfg)
+    part = run(fake_bars[:cut], cfg)
     end = fake_bars[cut - 1].ts + MINUTE
     assert part.alerts, "test is meaningless without alerts"
     assert key(part.alerts) == key(a for a in full.alerts if a.created_at <= end)
@@ -32,8 +35,8 @@ def test_corrupting_the_future_changes_nothing(fake_bars, cfg):
         for b in fake_bars[cut:]
     ]
     end = fake_bars[cut - 1].ts + MINUTE
-    good = [a for a in backtest(fake_bars, BOTH, cfg).alerts if a.created_at <= end]
-    bad = [a for a in backtest(broken, BOTH, cfg).alerts if a.created_at <= end]
+    good = [a for a in run(fake_bars, cfg).alerts if a.created_at <= end]
+    bad = [a for a in run(broken, cfg).alerts if a.created_at <= end]
     assert key(good) == key(bad) and good
 
 
@@ -54,5 +57,5 @@ def test_engine_rejects_time_going_backwards(cfg):
 
 
 def test_entry_is_always_after_the_alert(fake_bars, cfg):
-    for t in backtest(fake_bars, BOTH, cfg).trades:
+    for t in run(fake_bars, cfg).trades:
         assert (t.entry_ts - t.alert_at).total_seconds() >= cfg.entry_delay_min * 60

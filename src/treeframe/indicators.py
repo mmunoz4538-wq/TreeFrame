@@ -78,3 +78,51 @@ class SupportZones:
             zone = Zone(mid.low, mid.low + min(max(wick, self.min_pts), self.max_pts))
             if all(b.close >= zone.low for b in after):
                 self._zones.append((zone, self.n))
+
+
+class Rsi:
+    """Wilder's RSI: 0 to 100, how much of recent movement was upward."""
+
+    def __init__(self, length: int):
+        self.length, self.prev = length, None
+        self.seed: list[float] = []
+        self.gain = self.loss = 0.0
+        self.value: float | None = None
+
+    def update(self, close: float) -> None:
+        if self.prev is None:
+            self.prev = close
+            return
+        change, self.prev = close - self.prev, close
+        n = self.length
+        if self.value is None:
+            self.seed.append(change)
+            if len(self.seed) < n:
+                return
+            self.gain = sum(x for x in self.seed if x > 0) / n
+            self.loss = -sum(x for x in self.seed if x < 0) / n
+        else:
+            self.gain = (self.gain * (n - 1) + max(change, 0.0)) / n
+            self.loss = (self.loss * (n - 1) + max(-change, 0.0)) / n
+        total = self.gain + self.loss
+        self.value = 100 * self.gain / total if total else 50.0
+
+
+class Macd:
+    """Fast EMA minus slow EMA."""
+
+    def __init__(self, fast: int, slow: int):
+        self.a, self.b, self.slow = 2 / (fast + 1), 2 / (slow + 1), slow
+        self.f = self.s = 0.0
+        self.n = 0
+        self.value: float | None = None
+
+    def update(self, close: float) -> None:
+        self.n += 1
+        if self.n == 1:
+            self.f = self.s = close
+        else:
+            self.f += self.a * (close - self.f)
+            self.s += self.b * (close - self.s)
+        if self.n >= self.slow:
+            self.value = self.f - self.s

@@ -39,6 +39,18 @@ class Config:
     engulf_min_body: float = 1.0
     hammer_min_range: float = 1.5
 
+    # Strategy V2 (ASSUMPTIONS, fixed before its first run on real data)
+    rsi_len: int = 14
+    macd_fast: int = 12
+    macd_slow: int = 26
+    tops_within: int = 5  # candles between the RSI, MACD and price tops
+    rsi_drop: float = 15.0
+    max_giveback: float = 0.40
+    rise_bars: int = 30  # how far back the last rise can start
+    setup_bars: int = 20  # how long a pullback may take
+    min_rise_pts: float = 4.0
+    min_drop_pts: float = 1.0
+
     # Evaluation
     holdout_frac: float = 0.20
     min_trades: int = 100

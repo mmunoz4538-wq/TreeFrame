@@ -15,6 +15,8 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import date, datetime
 
+import numpy as np
+
 from .clock import et_time, session_date
 from .config import Config
 from .engine import make_alert
@@ -44,22 +46,81 @@ def simulate_one(bars: Sequence[Bar], i: int, side: Side, cfg: Config) -> Trade 
     return None
 
 
+class FastMarket:
+    """Same answer as `simulate_one`, much faster. A test checks the two always agree."""
+
+    def __init__(self, bars: Sequence[Bar], cfg: Config):
+        self.cfg, self.bars, self.n = cfg, bars, len(bars)
+        self.o, self.h, self.low, self.c = (
+            np.array([getattr(b, k) for b in bars]) for k in ("open", "high", "low", "close"))
+        self.t = np.array([b.ts.timestamp() for b in bars]) / 60  # minutes
+        groups = [(session_date(b.ts), b.contract) for b in bars]
+        new = np.array([i > 0 and groups[i] != groups[i - 1] for i in range(self.n)])
+        starts = np.flatnonzero(new)
+        # For each bar, where the next session or contract begins.
+        pos = np.searchsorted(starts, np.arange(self.n), side="right")
+        self.end = np.append(starts, self.n)[pos]
+        self.cache: dict[tuple[int, Side], float | None] = {}
+
+    def net(self, i: int, side: Side) -> float | None:
+        key = (i, side)
+        if key not in self.cache:
+            self.cache[key] = self._net(i, side)
+        return self.cache[key]
+
+    def _net(self, i: int, s: Side) -> float | None:
+        c, t = self.cfg, self.t
+        created = t[i] + 1
+        j = i + 1
+        while j < self.n and t[j] < created + c.entry_delay_min:
+            j += 1
+        if (j >= self.n or t[j] > created + c.alert_expiry_min
+                or self.bars[j].contract != self.bars[i].contract
+                or abs(self.o[j] - self.c[i]) > c.max_chase_pts):
+            return None
+        entry = self.o[j] + s * c.slip_pts
+        stop, target = entry - s * c.stop_pts, entry + s * c.target_pts
+        end = int(self.end[j])
+        m = min(end, j + c.max_hold_min)
+        worst, best = (self.low, self.h) if s > 0 else (self.h, self.low)
+        through = c.target_through_ticks * c.tick
+        stopped = s * (worst[j:m] - stop) <= 0
+        hit = s * (best[j:m] - target) >= through
+        late = t[j:m] + 1 - t[j] >= c.max_hold_min
+        done = stopped | hit | late
+        if done.any():
+            k = int(done.argmax())
+            if stopped[k]:
+                price = min(s * self.o[j + k], s * stop) * s - s * c.slip_pts
+            elif hit[k]:
+                price = target
+            else:
+                price = self.c[j + k] - s * c.slip_pts
+        elif m == end and end < self.n:
+            price = self.c[end - 1] - s * c.slip_pts
+        else:
+            return None  # the data ran out first
+        return round(float(s * (price - entry) * c.point_value * c.contracts - c.commission_usd), 2)
+
+
 def bucket(ts: datetime) -> tuple[int, int]:
     t = et_time(ts)
     return t.hour, t.minute // 30
 
 
 def random_baseline(bars: Sequence[Bar], trades: Sequence[Trade], cfg: Config, runs: int = 500,
-                    seed: int = 11, alerts_from: date | None = None) -> BaselineResult | None:
+                    seed: int = 11, alerts_from: date | None = None,
+                    market: FastMarket | None = None) -> BaselineResult | None:
     if not trades:
         return None
+    market = market or FastMarket(bars, cfg)
     risk, pool = RiskLimits(cfg), defaultdict(list)
     for i, b in enumerate(bars):
         now = b.ts + MINUTE
         if risk.in_window(now) and (alerts_from is None or session_date(now) >= alerts_from):
             pool[bucket(now)].append(i)
 
-    rng, cache = random.Random(seed), {}
+    rng = random.Random(seed)
     real_avg = sum(t.net_usd for t in trades) / len(trades)
     avgs, wins, total = [], 0, 0
     for _ in range(runs):
@@ -67,12 +128,9 @@ def random_baseline(bars: Sequence[Bar], trades: Sequence[Trade], cfg: Config, r
         for t in trades:
             options = pool[bucket(t.alert_at)]
             for _attempt in range(50):
-                key = (rng.choice(options), t.side)
-                if key not in cache:
-                    r = simulate_one(bars, key[0], t.side, cfg)
-                    cache[key] = r.net_usd if r else None
-                if cache[key] is not None:
-                    pnl.append(cache[key])
+                net = market.net(rng.choice(options), t.side)
+                if net is not None:
+                    pnl.append(net)
                     break
         if not pnl:
             continue

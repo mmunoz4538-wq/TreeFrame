@@ -6,10 +6,10 @@ from datetime import date, datetime, timedelta
 
 from .clock import session_date
 from .config import Config
-from .models import MINUTE, Alert, Bar, Setup, Side, Trade
+from .models import MINUTE, Alert, Bar, Setup, Trade
 from .risk import RiskLimits
 from .simulator import Simulator
-from .strategy import PullbackStrategy, Strategy
+from .strategy import Strategy
 
 
 @dataclass
@@ -71,9 +71,9 @@ class Engine:
         return alert
 
 
-def backtest(bars: Iterable[Bar], sides: Sequence[Side], cfg: Config,
+def backtest(bars: Iterable[Bar], strategies: Sequence[Strategy], cfg: Config,
              alerts_from: date | None = None) -> Result:
-    engine = Engine([PullbackStrategy(s, cfg) for s in sides], cfg, alerts_from)
+    engine = Engine(strategies, cfg, alerts_from)
     for bar in bars:
         engine.on_bar(bar)
     return engine.result
