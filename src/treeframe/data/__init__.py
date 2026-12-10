@@ -1,0 +1,1 @@
+"""Swappable market-data sources."""

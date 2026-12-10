@@ -1,0 +1,141 @@
+"""Command line: sample, fetch, backtest."""
+
+import argparse
+import sys
+from dataclasses import asdict, replace
+from datetime import UTC, date, datetime, timedelta
+from pathlib import Path
+
+import pandas as pd
+
+from .baseline import random_baseline
+from .clock import session_date
+from .config import Config
+from .data.base import DataError, is_fake, to_bars
+from .data.csv_source import CsvSource
+from .engine import backtest
+from .holdout import Holdout
+from .metrics import summarize
+from .models import Side
+from .report import build
+
+VARIANTS = {"Long": [Side.LONG], "Short": [Side.SHORT], "Both": [Side.LONG, Side.SHORT]}
+
+
+def cmd_sample(a) -> None:
+    from .data.synthetic import make
+
+    Path(a.out).parent.mkdir(parents=True, exist_ok=True)
+    df = make(a.sessions, a.seed)
+    df.to_csv(a.out, index=False)
+    print(f"Wrote {len(df):,} FAKE candles to {a.out}")
+
+
+def cmd_fetch(a) -> None:
+    end = a.end or date.today()
+    start = a.start or end - timedelta(days=728)  # just inside the free plan's 2 years
+    if a.source == "massive":
+        from .data.massive_source import MassiveSource
+
+        print("Downloading from Massive (free plan, expect 5 to 10 minutes)")
+        src = MassiveSource(start, end)
+    else:
+        from .data.databento_source import DatabentoSource
+
+        src = DatabentoSource(str(start), str(end))
+        print(f"Databento price for this download: ${src.cost_usd():.2f}")
+        if not a.yes:
+            print("Nothing downloaded. Run again with --yes to spend it.")
+            return
+    df = src.load()
+    Path(a.out).parent.mkdir(parents=True, exist_ok=True)
+    df.to_csv(a.out, index=False)
+    print(f"Wrote {len(df):,} candles to {a.out}")
+
+
+def log_experiment(path: Path, cfg: Config, segment: str, results: dict) -> None:
+    """Every variation tried gets written down: try enough and one looks good by luck."""
+    rows = []
+    for name, (r, _) in results.items():
+        s = summarize(r.trades)
+        rows.append({"run_at": datetime.now(UTC).isoformat(timespec="seconds"), "variant": name,
+                     "segment": segment, "trades": s.n, "win_rate": round(s.win_rate, 4),
+                     "avg_usd": round(s.avg, 2), "profit_factor": round(s.profit_factor, 3),
+                     **cfg.as_dict()})
+    pd.DataFrame(rows).to_csv(path, mode="a", header=not path.exists(), index=False)
+
+
+def cmd_backtest(a) -> None:
+    cfg = replace(Config(), entry_delay_min=a.entry_delay, stop_usd=a.stop, target_usd=a.target)
+    df = CsvSource(a.csv, a.tz).load()
+    bars = to_bars(df)
+    lock = Holdout(Path(a.csv))
+    cut = lock.start(bars, cfg.holdout_frac)
+    if a.unlock_holdout:
+        times = lock.record_open()
+        start, segment = cut, f"HOLDOUT from {cut}, opened {times} time(s)"
+        if times > 1:
+            print("WARNING: holdout already used, so it is no longer truly unseen data.")
+    else:
+        bars = [b for b in bars if session_date(b.ts) < cut]
+        start, segment = None, f"research, before {cut} (holdout untouched)"
+        if not bars:
+            raise DataError("no data before the holdout date")
+
+    results = {}
+    out = Path(a.out)
+    out.mkdir(parents=True, exist_ok=True)
+    for name, sides in VARIANTS.items():
+        r = backtest(bars, sides, cfg, start)
+        results[name] = (r, random_baseline(bars, r.trades, cfg, a.runs, alerts_from=start))
+        rows = [asdict(t) | {"side": t.side.name} for t in r.trades]
+        pd.DataFrame(rows).to_csv(out / f"trades_{name.lower()}.csv", index=False)
+    days = {session_date(b.ts) for b in bars}
+    sessions = len([d for d in days if start is None or d >= start])
+    text = build(results, cfg, fake=is_fake(df), segment=segment, sessions=sessions)
+    log_experiment(out / "experiments.csv", cfg, segment, results)
+    (out / "report.md").write_text(text)
+    print(text)
+
+
+def main(argv: list[str] | None = None) -> int:
+    p = argparse.ArgumentParser(prog="treeframe", description=__doc__)
+    sub = p.add_subparsers(required=True)
+
+    s = sub.add_parser("sample", help="generate FAKE data")
+    s.add_argument("--sessions", type=int, default=120)
+    s.add_argument("--seed", type=int, default=42)
+    s.add_argument("--out", default="sample_data/FAKE_mes_1m.csv.gz")
+    s.set_defaults(fn=cmd_sample)
+
+    f = sub.add_parser("fetch", help="download real MES data (free from Massive)")
+    f.add_argument("--source", choices=["massive", "databento"], default="massive")
+    f.add_argument("--start", type=date.fromisoformat, help="default: 2 years ago")
+    f.add_argument("--end", type=date.fromisoformat, help="default: today")
+    f.add_argument("--out", default="data/mes_1m.csv.gz")
+    f.add_argument("--yes", action="store_true", help="agree to Databento's price")
+    f.set_defaults(fn=cmd_fetch)
+
+    b = sub.add_parser("backtest", help="test the strategy")
+    b.add_argument("--csv", default="sample_data/FAKE_mes_1m.csv.gz")
+    b.add_argument("--tz", default="UTC", help="timezone of timestamps that have no offset")
+    b.add_argument("--entry-delay", type=int, default=Config.entry_delay_min,
+                   choices=range(Config.alert_expiry_min + 1), metavar="MIN")
+    b.add_argument("--stop", type=float, default=Config.stop_usd, help="dollars")
+    b.add_argument("--target", type=float, default=Config.target_usd, help="dollars")
+    b.add_argument("--runs", type=int, default=500, help="random-entry comparisons")
+    b.add_argument("--out", default="reports")
+    b.add_argument("--unlock-holdout", action="store_true", help="final exam, use ONCE")
+    b.set_defaults(fn=cmd_backtest)
+
+    a = p.parse_args(argv)
+    try:
+        a.fn(a)
+    except (DataError, FileNotFoundError) as e:
+        print(f"error: {e}", file=sys.stderr)
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
