@@ -1,4 +1,4 @@
-"""Command line: sample, fetch, backtest."""
+"""Command line: sample, fetch, backtest, foreign."""
 
 import argparse
 import re
@@ -147,6 +147,15 @@ def cmd_backtest(a) -> None:
     print(text)
 
 
+def cmd_foreign(a) -> None:
+    from .foreign import run_once
+
+    text, fresh = run_once(Path(a.out))
+    if not fresh:
+        print("This test has already been scored. Showing the saved result.\n")
+    print(text)
+
+
 def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(prog="treeframe", description=__doc__)
     sub = p.add_subparsers(required=True)
@@ -177,6 +186,10 @@ def main(argv: list[str] | None = None) -> int:
     b.add_argument("--out", default="reports")
     b.add_argument("--unlock-holdout", action="store_true", help="final exam, use ONCE")
     b.set_defaults(fn=cmd_backtest)
+
+    g = sub.add_parser("foreign", help="one-time dip test on Japan, Germany and the UK")
+    g.add_argument("--out", default="results")
+    g.set_defaults(fn=cmd_foreign)
 
     a = p.parse_args(argv)
     try:

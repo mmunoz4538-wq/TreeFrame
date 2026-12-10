@@ -54,6 +54,18 @@ Both versions run so we can see whether RSI and MACD add anything.
 
 ## 2c. Results log (holdout unopened)
 
+Dip buy (both data sets were also used by the research it came from):
+
+| Dip buy | Period | Trades | Win rate | Avg per trade | Verdict |
+|---|---|---:|---:|---:|---|
+| 20/40 stop, 3 contracts | 2019 to 2024 | 105 | 36.2% | $1.55 | No edge shown |
+| 20/40 stop, 3 contracts | 2024 to 2026 | 27 | 14.8% | -$173.52 | Not enough trades |
+| No stop, 1 contract | 2019 to 2024 | 105 | 56.2% | $52.76 | No edge shown |
+| No stop, 1 contract | 2024 to 2026 | 27 | 51.9% | $113.97 | Not enough trades |
+
+By year, the no-stop version was flat in 2023-24 ($0.31 a trade). A second review agreed that V1
+and V2 should be retired.
+
 First look, December 2024 to July 2026:
 
 | Strategy | Trades | Win rate | Avg per trade | Verdict |
@@ -109,6 +121,27 @@ works before the stop changes it. Random comparisons use other eligible nights.
 Only a forward test can confirm it. The report scaled its stop with price; this one is a fixed 20
 points. Price gaps at contract rolls are removed, so a roll can't look like a dip.
 
+## 2f. Foreign index dip test (fixed before it is run, scored once)
+
+MES gives about 18 dip trades a year, too few to judge. If buying dips really works, it should
+show up in other countries too. Command: `treeframe foreign`.
+
+| Item | Rule |
+|---|---|
+| Markets | Nikkei 225, DAX, FTSE 100, 2010 to 2025 |
+| Signal | 2-day Wilder RSI under 10 at the close, Monday to Thursday, after 20 days of history |
+| Trade | Buy that close, sell the next close. Skipped if the next day is not a trading day |
+| Compare with | All other Monday to Thursday closes, held the same way |
+| Counting | Same-date markets are averaged into one, for dips and for ordinary days |
+| Pass | Average beats ordinary days in **both** 2010-17 and 2018-25, **and** the gap's Welch t is 2 or more overall |
+| Luck check | Still ahead of ordinary days after removing the best 1% of dip trades |
+
+**If it fails, the dip buy is dropped, and no setting is changed to save it.** If it passes, the dip
+buy earns a simulated MES trial with a 59-point stop. It does not prove an edge.
+
+Buying the next open and selling that close is reported for reference only. It misses the overnight
+move, and some free data copies the prior close into the open.
+
 ## 3. Simulation rules
 
 - Decisions use closed candles only. A swing low is known only after 3 more candles close.
@@ -145,6 +178,7 @@ src/treeframe/
   strategy_v2.py V2 rules (section 2b)
   strategy_dip.py dip buy rules (section 2e)
   market_calendar.py  holidays and half days
+  foreign.py     foreign index test (section 2f)
   risk.py        the limits in section 1
   simulator.py   section 3
   exits.py       early exit (section 2d)

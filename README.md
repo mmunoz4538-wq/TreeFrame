@@ -5,7 +5,7 @@ Detects long and short setups in MES futures and tests honestly whether they wor
 
 **Status: Phase 1 (backtester).** No strategy has shown an edge yet. V1 was retired after losing
 money on 5½ unseen years of real MES data (2,406 trades, -$41.82 average). An evening dip buy is
-next. See the results log in [SPEC.md](SPEC.md).
+being checked on foreign indexes. See the results log in [SPEC.md](SPEC.md).
 
 ## Run it
 
@@ -38,6 +38,7 @@ each candle's **open** time. Add `--tz America/New_York` if the times have no UT
 Options worth trying:
 - `--strategy v2`: the weak-pullback strategy.
 - `--strategy dip`: the evening dip buy.
+- `treeframe foreign`: the one-time dip test on Japan, Germany and the UK.
 - `--strategy early-exit`: V1 that takes profit when momentum or a candle turns.
 - `--entry-delay 0` or `2`: how much does being slower cost?
 - `--stop 300 --target 300`: try other exits. Every run is logged in `reports/experiments.csv`.
