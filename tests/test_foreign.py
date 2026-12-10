@@ -171,6 +171,29 @@ def test_report_names_the_deciding_test():
     assert "Close to close (decides the result)" in text and "for reference only" in text
 
 
+def test_a_saved_pass_can_no_longer_be_reported_as_one():
+    result = f.run(frames(bounce=0.006))
+    assert result["test"]["passed"]
+    text = f.report(result)
+    assert "VOID, treated as FAIL" in text and "Result: PASS" not in text
+
+
+def test_why_it_is_void_markets_that_follow_each_other():
+    """No dip effect here. Tokyo just reacts to the previous day's world news."""
+    days, passes = pd.bdate_range("2009-06-01", "2025-12-31"), 0
+    for seed in range(20):
+        r = np.random.default_rng(seed)
+        world, tokyo, dax, ftse = r.normal(0, 0.01, (4, len(days)))
+        moves = {"N": 0.5 * np.roll(world, 1) + np.sqrt(0.75) * tokyo,
+                 "D": 0.85 * world + 0.5 * dax, "F": 0.85 * world + 0.5 * ftse}
+        markets = {}
+        for k, m in moves.items():
+            p = 1e4 * np.cumprod(1 + m)
+            markets[k] = f.trades(pd.DataFrame({"open": p, "close": p}, index=days))
+        passes += f.evaluate(markets, "close_to_close")["passed"]
+    assert passes >= 4  # a sound test would pass about 0 or 1 time
+
+
 def test_command(monkeypatch, tmp_path, capsys):
     good = dict(zip(f.MARKETS.values(), frames().values(), strict=True))
     monkeypatch.setattr(f, "download", good.get)

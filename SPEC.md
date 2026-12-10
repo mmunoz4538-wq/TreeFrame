@@ -54,6 +54,8 @@ Both versions run so we can see whether RSI and MACD add anything.
 
 ## 2c. Results log (holdout unopened)
 
+**Status: nothing has passed.** V1, V2 and the dip buy are all retired.
+
 Dip buy (both data sets were also used by the research it came from):
 
 | Dip buy | Period | Trades | Win rate | Avg per trade | Verdict |
@@ -105,7 +107,7 @@ While a trade is at least **3 points ($150) in profit**, leave at the **next 1m 
 The main result is the **same-entry comparison**: identical entries, with and without early exit.
 It assumes Marco is at the chart during a trade. An emailed exit would be slower.
 
-## 2e. Evening dip buy (longs only)
+## 2e. Evening dip buy (longs only, dropped)
 
 From the research report in the project. Fixed **before** its first run here.
 
@@ -123,7 +125,7 @@ works before the stop changes it. Random comparisons use other eligible nights.
 Only a forward test can confirm it. The report scaled its stop with price; this one is a fixed 20
 points. Price gaps at contract rolls are removed, so a roll can't look like a dip.
 
-## 2f. Foreign index dip test (fixed before it is run, scored once)
+## 2f. Foreign index dip test (void)
 
 MES gives about 18 dip trades a year, too few to judge. If buying dips really works, it should
 show up in other countries too. Command: `treeframe foreign`.
@@ -144,26 +146,32 @@ buy earns a simulated MES trial with a 59-point stop. It does not prove an edge.
 Buying the next open and selling that close is reported for reference only. It misses the overnight
 move, and some free data copies the prior close into the open.
 
-### Result: PASS (scored once, December 10, 2026)
+### Result: VOID, treated as FAIL (audit, December 10, 2026)
 
-| Close to close | Dip trades | Dip avg | Ordinary avg | Gap | t |
+**The dip buy is dropped.** The test first scored a pass (gap +0.170%, t 3.05), but the audit found
+that its counting rule looked ahead. Tokyo closes 9 to 10 hours before Europe, so averaging same-date
+markets weighted each Nikkei trade by European closes that had not happened yet. Losing Nikkei trades
+were shrunk after the fact.
+
+The builder reproduced this: on made-up prices with no dip effect, the test wrongly passed 2% of the
+time when Tokyo ignored the previous day's world news, 20% when it followed it moderately (0.35), and
+39% when strongly (0.5). Without the Nikkei, it stayed at 1%.
+
+The by-market rows never mix markets, so they still stand:
+
+| Close to close, 2010-25, before costs | Dip trades | Dip avg | Ordinary avg | Gap | t |
 |---|---:|---:|---:|---:|---:|
-| 2010-17 | 351 | +0.239% | +0.008% | +0.231% | 3.00 |
-| 2018-25 | 331 | +0.118% | +0.013% | +0.105% | 1.30 |
-| **All years** | **682** | **+0.181%** | **+0.011%** | **+0.170%** | **3.05** |
-| Nikkei 225 alone | 324 | +0.223% | +0.028% | +0.195% | 1.88 |
-| DAX alone | 314 | +0.127% | +0.037% | +0.091% | 0.95 |
-| FTSE 100 alone | 345 | -0.002% | +0.024% | -0.026% | -0.38 |
+| Nikkei 225 | 324 | +0.223% | +0.028% | +0.195% | 1.88 |
+| DAX | 314 | +0.127% | +0.037% | +0.091% | 0.95 |
+| FTSE 100 | 345 | -0.002% | +0.024% | -0.026% | -0.38 |
+| **Equal average** | | | | **+0.087%** | **at most 1.7** |
 
-Without the best 1% of dip trades, the gap is +0.119%. Open to close, for reference: +0.048%
-(t 1.12), but Yahoo's FTSE opens copy the prior close on 99.5% of days. All before trading costs.
+That misses the required t of 2, even before allowing for markets that move together. **The test is not
+fixed and rerun**, because these numbers are already known. This does not prove that buying dips never
+works, only that it has no valid pass here.
 
-**Cautions.** The pass stands, but these weaken it:
-- The later half is under half as strong, and not significant alone. No market reaches t 2 alone.
-- **The one-trade-per-date rule matters a lot.** Counting every signal equally, dips averaged 0.113%
-  instead of 0.181%. That means dates when two or three markets dipped together returned about
-  -0.04% on average, so the gain came from dips in a single market. Worldwide selloffs may be the
-  ones most like an MES dip. Checking this is **UNTESTED**.
+The builder's earlier caution, that shared selloffs returned -0.04%, came from the same flaw and is
+withdrawn.
 
 ## 3. Simulation rules
 
@@ -188,7 +196,9 @@ target. Timeouts make the true figure higher.
   bar. Otherwise the report says there is no edge.
 - **Count of ideas:** V1 x3, V2 x2, V1 15/40 x3, V1 30/60 x3, V1 early exit x3, dip buy x2, foreign
   dip x1 = **17**. A separate review also estimated 150 V1 entry filters and 27 exits. The 59-point
-  dip stop is one of those 27, so it was picked from the same data.
+  dip stop is one of those 27, so it was picked from the same data. The research report behind the
+  dip buy tried **100+** more combinations. Counting those, the 0.3% bar is too easy for any idea
+  taken from that report.
 - **Risk limit:** at most $300 a trade, costs included. V1's 10 contracts break this (about $325 when
   stopped). One contract with a 59-point stop loses $297.47.
 

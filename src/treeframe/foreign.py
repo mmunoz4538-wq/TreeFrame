@@ -1,4 +1,7 @@
-"""Does buying dips work outside the US? A one-time test with rules fixed in advance (SPEC 2f).
+"""VOID: a one-time test of dip buying outside the US (SPEC 2f).
+
+An audit found that averaging same-date markets looks ahead, because Tokyo closes hours before
+Europe. Kept as a record. Do not use `pool` for markets that close at different times.
 
 MES gives too few dip trades to judge. If the effect is real, it should also show up in
 Japan, Germany and the UK.
@@ -138,17 +141,26 @@ def table(rows: dict[str, dict]) -> list[str]:
     return out
 
 
+VOID = True  # set by the audit of December 10, 2026
+
 PERIODS = ("2010-17", "2018-25", "All years")
 
 
 def report(r: dict) -> str:
     test, ref = r["test"], r["reference"]
     lines = ["# Foreign index dip test", "", f"Scored once, on {r['run_at'][:10]}.", "",
+             "## Result: VOID, treated as FAIL" if VOID else
              f"## Result: {'PASS' if test['passed'] else 'FAIL'}", ""]
+    if VOID:
+        lines += ["An audit found the counting rule looked ahead, so this isn't a valid pass. "
+                  "The dip buy is dropped. See SPEC section 2f. Original output, for the record:",
+                  ""]
     lines += [f"- {'PASS' if ok else 'FAIL'}: {k}" for k, ok in test["checks"].items()]
-    lines += ["", "Passing earns a simulated MES trial. It does not prove an edge."
-              if test["passed"] else "The dip buy is dropped. Do not adjust the rules to save it.",
-              "", "## Close to close (decides the result)", ""]
+    if not VOID:
+        lines += ["", "Passing earns a simulated MES trial. It does not prove an edge."
+                  if test["passed"] else
+                  "The dip buy is dropped. Do not adjust the rules to save it."]
+    lines += ["", "## Close to close (decides the result)", ""]
     lines += table({k: test[k] for k in PERIODS})
     lines += ["", f"Gap without the best 1% of dip trades: {test['trimmed_gap']:+.3f}%", "",
               "## By market (close to close, for information)", ""]
