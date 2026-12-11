@@ -4,8 +4,10 @@ Signals use closed 5m candles. The limit order and exits use 1m candles. Rule nu
 comments match ENTRY_A.md. Alerts only: nothing here places an order.
 """
 
+import hashlib
 import json
 import random
+import subprocess
 from collections import Counter, defaultdict, deque
 from collections.abc import Sequence
 from dataclasses import asdict, dataclass, field
@@ -76,6 +78,13 @@ class EntryAConfig:
 
 def evening(bar: Bar) -> bool:
     return et_time(bar.ts) >= EVENING
+
+
+def by_last_alert(ts: datetime, c: "EntryAConfig") -> bool:
+    """B4: at or before 11:30 PM of the evening that `ts` belongs to. Compares the full date
+    and time, so a candle closing at midnight is too late (audit 04)."""
+    evening_day = session_date(ts) - timedelta(days=1)
+    return ts <= datetime.combine(evening_day, c.last_alert, ET)
 
 
 # Patterns (definitions in ENTRY_A.md). Each takes its candles, oldest first.
@@ -276,7 +285,7 @@ class Signals:
     def _fvg(self, b: Bar) -> Signal | None:
         c = self.c
         found = None
-        if len(self.recent) == 3 and et_time(b.ts + FIVE) <= c.last_alert:
+        if len(self.recent) == 3 and by_last_alert(b.ts + FIVE, c):
             first = self.recent[0][0]
             for w in sorted(self.waiting, key=lambda w: PATTERN_ORDER.index(w.name)):
                 # The first FVG candle is the pattern's last or later; the third within 6.
@@ -457,6 +466,7 @@ class Baseline:
     runs: int
     mean_avg: float
     p_value: float
+    fill_rate: float  # share of random orders that filled (report only)
 
 
 def random_baseline(bars: Sequence[Bar], trades: Sequence[Trade], c: EntryAConfig,
@@ -472,7 +482,7 @@ def random_baseline(bars: Sequence[Bar], trades: Sequence[Trade], c: EntryAConfi
             now = bar.ts + MINUTE
             day = session_date(now)
             if (day in skip or not evening(b5)
-                    or not c.first_setup <= et_time(now) <= c.last_alert):
+                    or et_time(now) < c.first_setup or not by_last_alert(now, c)):
                 continue
             groups[bucket(now)].append(len(options))
             options.append((i + 1, Order("random", now, b5.low, bar.contract, day, "random")))
@@ -485,16 +495,19 @@ def random_baseline(bars: Sequence[Bar], trades: Sequence[Trade], c: EntryAConfi
             cache[k] = t.net_usd if t else None
         return cache[k]
 
+    for t in trades:
+        if not groups.get(bucket(t.alert_at)):  # audit 04: never skip a real trade silently
+            raise DataError(f"no random candles in the half-hour of trade {t.alert_id}")
     rng, real = random.Random(seed), sum(t.net_usd for t in trades) / len(trades)
-    avgs = []
+    avgs, tries, fills = [], 0, 0
     for _ in range(c.runs):
         pnl = []
         for t in trades:
-            choices = groups.get(bucket(t.alert_at))
-            if not choices:
-                continue
+            choices = groups[bucket(t.alert_at)]
             for _attempt in range(50):
+                tries += 1
                 if (x := net(rng.choice(choices))) is not None:
+                    fills += 1
                     pnl.append(x)
                     break
         if pnl:
@@ -502,7 +515,7 @@ def random_baseline(bars: Sequence[Bar], trades: Sequence[Trade], c: EntryAConfi
     if not avgs:
         return None
     p = (1 + sum(a >= real for a in avgs)) / (len(avgs) + 1)
-    return Baseline(len(avgs), sum(avgs) / len(avgs), p)
+    return Baseline(len(avgs), sum(avgs) / len(avgs), p, fills / tries)
 
 
 def score(result: Result, base: Baseline | None, c: EntryAConfig) -> tuple[str, dict]:
@@ -524,6 +537,8 @@ def score(result: Result, base: Baseline | None, c: EntryAConfig) -> tuple[str, 
         "alerts": len(result.alerts), "filled": s.n, "unfilled": result.unfilled,
         "win_rate": s.win_rate, "avg": s.avg, "avg_ci": list(s.avg_ci), "total": s.total,
         "avg_without_best": without_best, "outcomes": s.outcomes, "ambiguous": s.ambiguous,
+        "worst": pnl[0] if pnl else None, "over_300": sum(x < -300 for x in pnl),
+        "fill_rate": s.n / len(result.alerts) if result.alerts else None,
         "random": asdict(base) if base else None, "p_limit": P_LIMIT,
         "by_year": {y: {"trades": len(v), "avg": sum(v) / len(v)}
                     for y, v in sorted(years.items())},
@@ -535,6 +550,9 @@ def report(verdict: str, n: dict, data: str) -> str:
     def usd(x):
         return "n/a" if x is None else f"${x:,.2f}"
 
+    def pct(x):
+        return "n/a" if x is None else f"{x:.1%}"
+
     lo, hi = n["avg_ci"]
     rnd = n["random"]
     lines = [
@@ -545,6 +563,10 @@ def report(verdict: str, n: dict, data: str) -> str:
         f"| Win rate | {n['win_rate']:.1%} |", f"| Average per trade | {usd(n['avg'])} |",
         f"| 95% range | {usd(lo)} to {usd(hi)} |", f"| Total | {usd(n['total'])} |",
         f"| Average without the best trade | {usd(n['avg_without_best'])} |",
+        f"| Worst trade | {usd(n['worst'])} |",
+        f"| Trades that lost more than $300 | {n['over_300']} |",
+        f"| Alerts filled | {pct(n['fill_rate'])} |",
+        f"| Random orders filled | {pct(rnd and rnd['fill_rate'])} |",
         f"| Random entries, average | {usd(rnd and rnd['mean_avg'])} |",
         f"| Odds random does as well | {rnd['p_value']:.4f} (needs under {n['p_limit']:.4f}) |"
         if rnd else "| Odds random does as well | n/a |", "",
@@ -578,14 +600,38 @@ def load_before_holdout(path: Path, tz: str = "UTC") -> tuple[list[Bar], bool]:
     return to_bars(frame), is_fake(frame)
 
 
+def sha256(path: Path) -> str:
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        for chunk in iter(lambda: f.read(1 << 20), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def code_version() -> str:
+    """The git commit, marked "+changes" if files differ from it."""
+    root = Path(__file__).resolve().parents[2]
+    try:
+        head = subprocess.run(["git", "rev-parse", "HEAD"], cwd=root, capture_output=True,
+                              text=True, check=True).stdout.strip()
+        dirty = subprocess.run(["git", "status", "--porcelain", "--untracked-files=no"],
+                               cwd=root, capture_output=True, text=True).stdout.strip()
+    except (OSError, subprocess.CalledProcessError):
+        return "unknown"
+    return head + ("+changes" if dirty else "")
+
+
 def run(path: Path, out: Path, results: Path, tz: str, audited: bool,
         c: EntryAConfig = EntryAConfig()) -> tuple[str, str]:
     bars, fake = load_before_holdout(path, tz)
     saved = results / "entry_a_result.json"
+    # B14: a second lock beside the data file, so another --results folder can't rerun it.
+    lock = Path(f"{path}.entry_a_run.json")
     if not fake:
-        if saved.exists():  # B14
-            d = json.loads(saved.read_text())
-            return d["verdict"], "This test has already run. Saved result:\n\n" + d["report"]
+        for done in (saved, lock):
+            if done.exists():
+                d = json.loads(done.read_text())
+                return d["verdict"], "This test has already run. Saved result:\n\n" + d["report"]
         if not audited:
             raise DataError("real data needs an auditor's APPROVE first (B14). "
                             "Add --audited only after one is recorded.")
@@ -600,8 +646,13 @@ def run(path: Path, out: Path, results: Path, tz: str, audited: bool,
     rows = [asdict(t) | {"side": t.side.name} for t in result.trades]
     pd.DataFrame(rows).to_csv(out / "entry_a_trades.csv", index=False)
     if not fake:
-        results.mkdir(parents=True, exist_ok=True)
-        saved.write_text(json.dumps({
+        record = json.dumps({
             "run_at": datetime.now(UTC).isoformat(timespec="seconds"), "verdict": verdict,
-            "numbers": numbers, "report": text}, indent=2, default=str))
+            "code": code_version(), "data_file": path.name, "data_sha256": sha256(path),
+            "rows_used": len(bars), "first_candle": bars[0].ts.isoformat(),
+            "last_candle": bars[-1].ts.isoformat(), "numbers": numbers, "report": text},
+            indent=2, default=str)
+        lock.write_text(record)
+        results.mkdir(parents=True, exist_ok=True)
+        saved.write_text(record)
     return verdict, text

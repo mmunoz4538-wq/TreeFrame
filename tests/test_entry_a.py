@@ -250,7 +250,7 @@ def test_push_must_reach_12_5_points():
     assert scene(spec=edited({54: (5007.75, 5009.25, 5004.5, 5009, 100)})).alerts == []
 
 
-@pytest.mark.parametrize("minutes, alerts", [(55, 1), (60, 0)])
+@pytest.mark.parametrize("minutes, alerts", [(55, 1), (60, 0), (85, 0), (90, 0)])
 def test_no_alert_after_11_30_pm(minutes, alerts):
     r = scene(start=EVENING + timedelta(minutes=minutes))
     assert len(r.alerts) == alerts
@@ -332,8 +332,17 @@ def test_random_baseline_runs_and_uses_eligible_candles_only():
     bars = day_before() + ones(five()) + after(tail)
     r = backtest(bars, C)
     base = random_baseline(bars, r.trades, replace(C, runs=40))
-    assert base.runs == 40 and 0 < base.p_value <= 1
+    assert base.runs == 40 and 0 < base.p_value <= 1 and 0 < base.fill_rate <= 1
     assert random_baseline(day_before() + ones(five()), r.trades, C) is None  # no eligible
+
+
+def test_random_comparison_never_skips_a_real_trade():
+    tail = flat(5009, 2) + [(5009, 5009, 5004.25, 5005)] + flat(5006, 40)
+    bars = day_before() + ones(five()) + after(tail)
+    r = backtest(bars, C)
+    late = replace(r.trades[0], alert_at=r.trades[0].alert_at + timedelta(hours=3))
+    with pytest.raises(DataError, match="no random candles"):
+        random_baseline(bars, [late], replace(C, runs=5))
 
 
 def test_default_is_5000_runs_and_the_bar_is_0_28_percent():
@@ -356,11 +365,11 @@ def test_pass_needs_every_check(monkeypatch):
     from treeframe.entry_a import Baseline
 
     good = Result(trades=[fake_trade(600 if d % 2 else -200, d) for d in range(200)])
-    assert score(good, Baseline(5000, -30, 0.0002), C)[0] == "PASS"
-    assert score(good, Baseline(5000, -30, 0.01), C)[0] == "FAIL"
+    assert score(good, Baseline(5000, -30, 0.0002, 0.5), C)[0] == "PASS"
+    assert score(good, Baseline(5000, -30, 0.01, 0.5), C)[0] == "FAIL"
     assert score(good, None, C)[0] == "FAIL"
     one_lucky = Result(trades=[fake_trade(-1, d) for d in range(199)] + [fake_trade(9999, 300)])
-    assert score(one_lucky, Baseline(5000, -30, 0.0002), C)[0] == "FAIL"
+    assert score(one_lucky, Baseline(5000, -30, 0.0002, 0.5), C)[0] == "FAIL"
 
 
 # Data, holdout and the single run (B13, B14)
@@ -410,6 +419,19 @@ def test_real_data_runs_only_once(tmp_path):
     again, text = run(path, tmp_path / "r", res, "UTC", audited=True)
     assert again == verdict and "already run" in text
     assert (res / "entry_a_result.json").read_text() == saved
+    # Another results folder doesn't get around it (audit 04).
+    _, text = run(path, tmp_path / "r", tmp_path / "other", "UTC", audited=True)
+    assert "already run" in text and not (tmp_path / "other").exists()
+
+
+def test_the_saved_result_can_be_checked_later(tmp_path):
+    from treeframe.entry_a import sha256
+
+    path = real_file(tmp_path)
+    run(path, tmp_path / "r", tmp_path / "res", "UTC", audited=True)
+    d = json.loads((tmp_path / "res" / "entry_a_result.json").read_text())
+    assert d["data_sha256"] == sha256(path) and d["rows_used"] == 30
+    assert d["first_candle"].startswith("2001-01-08T23:00") and len(d["code"]) >= 40
 
 
 def test_fake_data_saves_no_result(tmp_path):
@@ -475,7 +497,7 @@ def test_the_95_percent_range_must_be_above_zero():
     from treeframe.entry_a import Baseline
 
     wide = Result(trades=[fake_trade(1000 if d % 2 else -980, d) for d in range(200)])
-    verdict, n = score(wide, Baseline(5000, -30, 0.0002), C)
+    verdict, n = score(wide, Baseline(5000, -30, 0.0002, 0.5), C)
     assert n["avg"] > 0 and n["avg_without_best"] > 0 and n["avg_ci"][0] < 0
     assert verdict == "FAIL"
 

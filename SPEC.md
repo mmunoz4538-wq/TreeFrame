@@ -196,12 +196,13 @@ target. Timeouts make the true figure higher.
 - **Baseline:** random entries with the same side, half-hour of day, bracket and costs, 500 times.
 - Verdict is "promising" only with 100+ trades, an average-profit 95% CI above $0, **and** less than
   0.3% odds of random matching it (5% split over the 17 ideas tested so far). Each new idea raises the
-  bar. Otherwise the report says there is no edge.
+  bar: Entry A, idea 18, must beat **0.278%** (5% ÷ 18). Otherwise the report says there is no edge.
 - **Count of ideas:** V1 x3, V2 x2, V1 15/40 x3, V1 30/60 x3, V1 early exit x3, dip buy x2, foreign
   dip x1 = **17**. A separate review also estimated 150 V1 entry filters and 27 exits. The 59-point
   dip stop is one of those 27, so it was picked from the same data. The research report behind the
   dip buy tried **100+** more combinations. Counting those, the 0.3% bar is too easy for any idea
   taken from that report.
+- Entry A's data, 2019 to July 2026, is not fully unseen: V1, V2 and the dip buy used those years.
 - **Risk limit:** at most $300 a trade, costs included. V1's 10 contracts break this (about $325 when
   stopped). One contract with a 59-point stop loses $297.47.
 
