@@ -42,6 +42,11 @@ A **reversal** trade, long only, MES. Signals use closed 5m candles from the eve
 Approved in principle by Marco on December 10, 2026, 8:33 PM Pacific. Two of them change his method:
 the failed-bounce reset (B5) and band touches only from 7:30 PM (B3).
 
+**Marco's decisions, December 10, 2026, 9:02 PM Pacific ("yes go ahead"), after audit 04:** B5 stays
+as written (a level qualifies from its third touch on, so later touches count too). The bounce-candle
+clarification is approved. The last fix (`80ca6ca`) is accepted without another recheck. One run
+on real data is approved.
+
 | # | Rule |
 |---:|---|
 | B1 | **Random comparison:** for each filled Entry A trade, one random trade. Pick a random 5m candle that closes in the same half-hour as the real alert, on any eligible evening (not a roll evening, before the holdout), between 7:30 and 11:30 PM. Place a limit buy at that candle's low, then use the real trade's exact rules (rules 12 to 17 and B11). If it doesn't fill, draw again, up to 50 times. **5,000 runs.** Odds = (1 + runs whose average is at least the real average) ÷ (runs + 1). |
