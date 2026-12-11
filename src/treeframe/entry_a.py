@@ -431,6 +431,8 @@ def backtest(bars: Sequence[Bar], c: EntryAConfig) -> Result:
             if sig is None:
                 continue
             now = bar.ts + MINUTE  # when the 5m candle is known to be closed
+            if not by_last_alert(now, c):
+                continue  # B4, checked again: a missing minute can delay the release (recheck 04)
             day = session_date(now)
             if (day in skip or trader.busy or count[day] >= c.max_alerts
                     or (trader.last_exit and now - trader.last_exit
@@ -632,6 +634,11 @@ def run(path: Path, out: Path, results: Path, tz: str, audited: bool,
             if done.exists():
                 d = json.loads(done.read_text())
                 return d["verdict"], "This test has already run. Saved result:\n\n" + d["report"]
+        # Written before the run, so a crash part way through still counts as the one run.
+        lock.write_text(json.dumps({
+            "verdict": "STARTED, NOT FINISHED", "code": code_version(),
+            "started_at": datetime.now(UTC).isoformat(timespec="seconds"),
+            "report": "The run started but didn't finish. Tell Marco; don't rerun it.\n"}))
         if not audited:
             raise DataError("real data needs an auditor's APPROVE first (B14). "
                             "Add --audited only after one is recorded.")

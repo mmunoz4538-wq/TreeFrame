@@ -256,6 +256,15 @@ def test_no_alert_after_11_30_pm(minutes, alerts):
     assert len(r.alerts) == alerts
 
 
+def test_a_late_release_after_11_30_pm_is_dropped():
+    start = EVENING + timedelta(minutes=55)  # the FVG candle closes at exactly 11:30 PM
+    bars = day_before() + ones(five(start))
+    assert backtest(bars + after(flat(5009, 5), ALERT + timedelta(minutes=55)), C).alerts
+    # Without its last minute, that candle is only known at 11:31 PM.
+    late = bars[:-1] + after(flat(5009, 5), ALERT + timedelta(minutes=55))
+    assert backtest(late, C).alerts == []
+
+
 @pytest.mark.parametrize("before", [[], day_before("W")])
 def test_roll_evenings_and_the_first_session_make_no_alert(before):
     assert scene(before=before).alerts == []
@@ -422,6 +431,18 @@ def test_real_data_runs_only_once(tmp_path):
     # Another results folder doesn't get around it (audit 04).
     _, text = run(path, tmp_path / "r", tmp_path / "other", "UTC", audited=True)
     assert "already run" in text and not (tmp_path / "other").exists()
+
+
+def test_a_crashed_run_still_counts_as_the_one_run(tmp_path, monkeypatch):
+    import treeframe.entry_a as m
+
+    path = real_file(tmp_path)
+    monkeypatch.setattr(m, "backtest", lambda *a: 1 / 0)
+    with pytest.raises(ZeroDivisionError):
+        run(path, tmp_path / "r", tmp_path / "res", "UTC", audited=True)
+    monkeypatch.undo()
+    verdict, _ = run(path, tmp_path / "r", tmp_path / "res", "UTC", audited=True)
+    assert verdict == "STARTED, NOT FINISHED"
 
 
 def test_the_saved_result_can_be_checked_later(tmp_path):
