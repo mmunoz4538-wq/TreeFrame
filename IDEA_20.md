@@ -55,6 +55,12 @@ second touch on. The failed-bounce reset and the bounce-candle clarification sta
 - **The bar** is 5% ÷ 19 = 0.263%, or stricter if another idea (such as 19) is scored first. Never
   easier.
 - **`--count-only`** is refused for idea 18.
+- **Order (recheck 07):** between idea 20's count and its scored run, nothing under `src/` changes
+  and no other idea is scored. If idea 19 is ever scored first, that happens before the count, and
+  `IDEAS_TESTED` is updated before the count too.
+- **Audited code:** the count must run from `src/treeframe` tree
+  `da6d258af124b9ae98cca407f1db14db79a01a90` (commit `7995516`, approved by recheck 07). Its record
+  must show that tree.
 
 ## B16 (builder, before code): limits in the count
 
