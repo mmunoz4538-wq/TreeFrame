@@ -10,7 +10,7 @@ from .metrics import Summary, summarize
 from .models import Outcome
 
 # Every idea tested gives luck another chance, so the bar rises with each one. ADD TO THIS COUNT.
-IDEAS_TESTED = 17  # V1 x3, V2 x2, V1 15/40 x3, V1 30/60 x3, V1 early x3, dip x2, foreign x1
+IDEAS_TESTED = 18  # V1 x3, V2 x2, 15/40 x3, 30/60 x3, early x3, dip x2, foreign x1, Entry A x1
 P_LIMIT = 0.05 / IDEAS_TESTED
 
 

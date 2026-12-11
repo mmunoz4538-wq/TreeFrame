@@ -56,8 +56,20 @@ Both versions run so we can see whether RSI and MACD add anything.
 
 **Status: nothing has passed.** V1, V2 and the dip buy are all retired.
 
-**Entry A (idea 18):** rules in [ENTRY_A.md](ENTRY_A.md), code written and tested on made-up
-prices only. **Not run on real data.** It waits for a new auditor's check, then runs once.
+**Entry A (idea 18): NOT ENOUGH TRADES (December 10, 2026, one run).** Rules in
+[ENTRY_A.md](ENTRY_A.md), audits 02 to 04, approved by Marco. Databento MES, May 6, 2019 to July 17,
+2026 (holdout not opened). Result in `results/entry_a_result.json`.
+
+| Alerts | Filled trades | Verdict |
+|---:|---:|---|
+| 0 | 0 | Not enough trades. No rule is loosened |
+
+Checked after the run, to rule out a bug (diagnostic only, it doesn't change the result). Across 1,863
+sessions, 161 evenings had a level bounce once, 22 twice, and 9 had a third touch (13 touches). None
+of those touches also had a pattern with RSI under 20 and shrinking volume. Each rule fires on its own:
+over the evening 5m candles there were 1,543 hammers, 3,521 haramis, 974 morning stars, 163 three
+white soldiers, 421 closes with RSI under 20, and 767 FVGs with a 12.5-point push. The rules are
+too strict together, as audit 03 warned. A looser version would be a new idea, tested on new rules.
 
 Dip buy (both data sets were also used by the research it came from):
 
@@ -195,12 +207,12 @@ target. Timeouts make the true figure higher.
   time it is opened gets recorded.
 - **Baseline:** random entries with the same side, half-hour of day, bracket and costs, 500 times.
 - Verdict is "promising" only with 100+ trades, an average-profit 95% CI above $0, **and** less than
-  0.3% odds of random matching it (5% split over the 17 ideas tested so far). Each new idea raises the
-  bar: Entry A, idea 18, must beat **0.278%** (5% ÷ 18). Otherwise the report says there is no edge.
+  0.28% odds of random matching it (5% split over the 18 ideas tested so far). Each new idea raises the
+  bar. Otherwise the report says there is no edge.
 - **Count of ideas:** V1 x3, V2 x2, V1 15/40 x3, V1 30/60 x3, V1 early exit x3, dip buy x2, foreign
-  dip x1 = **17**. A separate review also estimated 150 V1 entry filters and 27 exits. The 59-point
+  dip x1, Entry A x1 = **18**. A separate review also estimated 150 V1 entry filters and 27 exits. The 59-point
   dip stop is one of those 27, so it was picked from the same data. The research report behind the
-  dip buy tried **100+** more combinations. Counting those, the 0.3% bar is too easy for any idea
+  dip buy tried **100+** more combinations. Counting those, the 0.28% bar is too easy for any idea
   taken from that report.
 - Entry A's data, 2019 to July 2026, is not fully unseen: V1, V2 and the dip buy used those years.
 - **Risk limit:** at most $300 a trade, costs included. V1's 10 contracts break this (about $325 when

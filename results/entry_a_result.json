@@ -1,0 +1,32 @@
+{
+  "run_at": "2026-12-11T05:03:29+00:00",
+  "verdict": "NOT ENOUGH TRADES",
+  "code": "3b958214e58bee6280f99f94ec4c8abb8b043cff",
+  "data_file": "mes_2019.csv.gz",
+  "data_sha256": "eb0f2f4de9becd54da162ab85d91dbf8046f8f38ab2a744f1fd74ded9ec227b7",
+  "rows_used": 2537219,
+  "first_candle": "2019-05-06T00:00:00+00:00",
+  "last_candle": "2026-07-17T20:59:00+00:00",
+  "numbers": {
+    "alerts": 0,
+    "filled": 0,
+    "unfilled": 0,
+    "win_rate": 0.0,
+    "avg": 0.0,
+    "avg_ci": [
+      -Infinity,
+      Infinity
+    ],
+    "total": 0,
+    "avg_without_best": null,
+    "outcomes": {},
+    "ambiguous": 0,
+    "worst": null,
+    "over_300": 0,
+    "fill_rate": null,
+    "random": null,
+    "p_limit": 0.002777777777777778,
+    "by_year": {}
+  },
+  "report": "# Entry A (idea 18): NOT ENOUGH TRADES\n\nData: real MES, 2019-05-06 to 2026-07-17. Fees and slippage included. Holdout not opened.\n\n| | |\n|---|---:|\n| Alerts | 0 |\n| Filled trades | 0 |\n| Win rate | 0.0% |\n| Average per trade | $0.00 |\n| 95% range | $-inf to $inf |\n| Total | $0.00 |\n| Average without the best trade | n/a |\n| Worst trade | n/a |\n| Trades that lost more than $300 | 0 |\n| Alerts filled | n/a |\n| Random orders filled | n/a |\n| Random entries, average | n/a |\n| Odds random does as well | n/a |\n\n| Year | Trades | Average |\n|---|---:|---:|\n\nOutcomes: {}. Candles with both stop and target: 0.\n\nFewer than 100 filled trades. No rule is loosened to get more.\n"
+}
