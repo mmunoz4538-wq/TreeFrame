@@ -56,6 +56,9 @@ Both versions run so we can see whether RSI and MACD add anything.
 
 **Status: nothing has passed.** V1, V2 and the dip buy are all retired.
 
+**Entry A (idea 18):** rules in [ENTRY_A.md](ENTRY_A.md), code written and tested on made-up
+prices only. **Not run on real data.** It waits for a new auditor's check, then runs once.
+
 Dip buy (both data sets were also used by the research it came from):
 
 | Dip buy | Period | Trades | Win rate | Avg per trade | Verdict |
@@ -215,6 +218,7 @@ src/treeframe/
   strategy.py    V1 rules (section 2)
   strategy_v2.py V2 rules (section 2b)
   strategy_dip.py dip buy rules (section 2e)
+  entry_a.py     Entry A, idea 18 (ENTRY_A.md)
   market_calendar.py  holidays and half days
   foreign.py     foreign index test (section 2f)
   risk.py        the limits in section 1
@@ -223,7 +227,7 @@ src/treeframe/
   engine.py      connects them; the live system will call Engine.on_bar too
   metrics.py  baseline.py  holdout.py  report.py    section 4
   data/          swappable sources: CSV, Massive, Databento, fake
-  cli.py         sample | fetch | backtest
+  cli.py         sample | fetch | backtest | entry-a | foreign
 ```
 
 ## 6. Data models

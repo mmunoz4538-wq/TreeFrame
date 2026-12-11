@@ -1,4 +1,4 @@
-"""Command line: sample, fetch, backtest, foreign."""
+"""Command line: sample, fetch, backtest, entry-a, foreign."""
 
 import argparse
 import re
@@ -156,6 +156,14 @@ def cmd_foreign(a) -> None:
     print(text)
 
 
+def cmd_entry_a(a) -> int:
+    from .entry_a import run
+
+    verdict, text = run(Path(a.csv), Path(a.out), Path(a.results), a.tz, a.audited)
+    print(text)
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(prog="treeframe", description=__doc__)
     sub = p.add_subparsers(required=True)
@@ -190,6 +198,15 @@ def main(argv: list[str] | None = None) -> int:
     g = sub.add_parser("foreign", help="one-time dip test on Japan, Germany and the UK")
     g.add_argument("--out", default="results")
     g.set_defaults(fn=cmd_foreign)
+
+    e = sub.add_parser("entry-a", help="Entry A (idea 18), one run on real data")
+    e.add_argument("--csv", default="sample_data/FAKE_mes_1m.csv.gz")
+    e.add_argument("--tz", default="UTC", help="timezone of timestamps that have no offset")
+    e.add_argument("--out", default="reports/entry_a")
+    e.add_argument("--results", default="results")
+    e.add_argument("--audited", action="store_true",
+                   help="only after an auditor's APPROVE is recorded")
+    e.set_defaults(fn=cmd_entry_a)
 
     a = p.parse_args(argv)
     try:

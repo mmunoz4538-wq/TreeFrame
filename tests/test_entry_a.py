@@ -1,0 +1,485 @@
+"""Entry A: rules from ENTRY_A.md, look-ahead checks and the scoring. Made-up prices only."""
+
+import json
+from dataclasses import replace
+from datetime import UTC, datetime, timedelta
+
+import pytest
+from entry_a_scene import ALERT, EVENING, LIMIT, after, candles, day_before, five, flat, ones
+
+from treeframe.cli import main
+from treeframe.data.base import DataError
+from treeframe.entry_a import (
+    P_LIMIT,
+    Bands,
+    EntryAConfig,
+    Order,
+    Result,
+    Signals,
+    backtest,
+    hammer,
+    harami,
+    load_before_holdout,
+    morning_star,
+    random_baseline,
+    roll_sessions,
+    run,
+    score,
+    simulate_order,
+    three_white_soldiers,
+)
+from treeframe.models import MINUTE, Bar, Outcome, Side, Trade
+
+C = EntryAConfig()
+ZONE = (4996, 4999.0, 7)  # the scene's zone, as Signals names it
+
+
+def scene(spec=None, tail=None, start=EVENING, cfg=C, before=None):
+    bars = (day_before() if before is None else before) + ones(five(start, spec=spec))
+    end = start + timedelta(minutes=5 * len(spec or candles()))
+    return backtest(bars + after(tail or flat(5009, 5), end), cfg)
+
+
+def edited(changes: dict[int, tuple]) -> list[tuple]:
+    spec = candles()
+    for i, x in changes.items():
+        spec[i] = x
+    return spec
+
+
+def trade_after_alert(tail) -> Trade | None:
+    r = scene(tail=tail)
+    assert len(r.alerts) == 1
+    return r.trades[0] if r.trades else None
+
+
+# The scene itself
+
+def test_the_scene_makes_one_alert_at_the_right_time_and_price():
+    r = scene()
+    assert len(r.alerts) == 1
+    a = r.alerts[0]
+    assert a.at == ALERT and a.limit == LIMIT
+    assert "morning star" in a.reason  # B12: Marco's order, though a hammer is also waiting
+
+
+def test_signals_see_the_zone_bounce_twice_then_qualify():
+    s = Signals(C)
+    seen = []
+    for b in five():
+        s.on_bar(b)
+        seen.append(s.levels.get(ZONE, None) and s.levels[ZONE].bounces)
+    assert seen[6] is None  # B7: the confirming candles (4 to 6) are not touches
+    assert seen[8] == 0 and seen[10] == 1  # touch 1, bounce 1
+    assert seen[13] == 1 and seen[14] == 2 == seen[15]  # touch 2, bounce 2
+
+
+# Money (rules 13 to 17)
+
+def test_a_stop_costs_274_70_and_a_target_pays_612_80():
+    stop = trade_after_alert(flat(5009, 2) + [(5009, 5009, 5004.25, 5005), (5005, 5005, 4999,
+                                                                          5000)])
+    assert stop.outcome is Outcome.STOP and stop.net_usd == -274.70
+    win = trade_after_alert(flat(5009, 2) + [(5009, 5009, 5004.25, 5005),
+                                             (5005, 5017.25, 5005, 5017)])
+    assert win.outcome is Outcome.TARGET and win.net_usd == 612.80
+
+
+def test_target_must_trade_one_tick_past():
+    t = trade_after_alert(flat(5009, 2) + [(5009, 5009, 5004.25, 5005),
+                                           (5005, 5017, 5005, 5016)] + flat(5016, 40))
+    assert t.outcome is Outcome.TIMEOUT
+
+
+def test_one_candle_with_stop_and_target_is_a_loss():
+    t = trade_after_alert(flat(5009, 2) + [(5009, 5009, 5004.25, 5005),
+                                           (5005, 5020, 4999, 5010)])
+    assert t.outcome is Outcome.STOP and t.ambiguous
+
+
+def test_a_gap_below_the_stop_exits_at_the_open():
+    t = trade_after_alert(flat(5009, 2) + [(5009, 5009, 5004.25, 5005),
+                                           (4990, 4991, 4989, 4990)])
+    assert t.exit == 4989.75 and t.net_usd < -274.70
+
+
+def test_time_exit_at_the_open_30_minutes_after_the_fill():
+    t = trade_after_alert(flat(5009, 2) + [(5009, 5009, 5004.25, 5005)] + flat(5006, 40))
+    assert t.entry_ts == ALERT + 2 * MINUTE
+    assert t.exit_ts == t.entry_ts + timedelta(minutes=30)
+    assert t.outcome is Outcome.TIMEOUT and t.exit == 5005.75
+
+
+# Fill rules (rule 12, B11, audit 03)
+
+def test_the_candle_starting_at_the_alert_cannot_fill():
+    r = scene(tail=[(5009, 5009, 5000, 5009)] + flat(5009, 30))
+    assert r.trades == [] and r.unfilled == 1
+
+
+@pytest.mark.parametrize("minute, fills", [(1, True), (24, True), (25, False)])
+def test_fill_window(minute, fills):
+    tail = flat(5009, minute) + [(5009, 5009, 5004.25, 5005)] + flat(5005, 40)
+    assert bool(scene(tail=tail).trades) is fills
+
+
+def test_price_must_trade_one_tick_below_the_limit():
+    r = scene(tail=flat(5009, 2) + [(5009, 5009, LIMIT, 5005)] + flat(5005, 30))
+    assert r.trades == []
+
+
+def test_on_the_fill_candle_a_stop_counts():
+    t = trade_after_alert(flat(5009, 2) + [(5009, 5009, 4999, 5000)])
+    assert t.outcome is Outcome.STOP and t.entry_ts == t.exit_ts - MINUTE
+
+
+def test_on_the_fill_candle_a_target_cannot_count():
+    # Fills at 5004.5, and the same candle reaches 5020, but the order of the two is unknown.
+    t = trade_after_alert(flat(5009, 2) + [(5009, 5020, 5004.25, 5010)] + flat(5010, 40))
+    assert t.outcome is Outcome.TIMEOUT
+
+
+# Look-ahead
+
+def test_changing_later_candles_never_changes_earlier_alerts_or_trades():
+    base = day_before() + ones(five()) + after(flat(5009, 2) + [(5009, 5009, 5004.25, 5005)]
+                                               + flat(5006, 40))
+    full = backtest(base, C)
+    for cut in range(len(base) - 60, len(base), 7):
+        noisy = base[:cut] + [Bar(b.ts, b.open + 50, b.high + 60, b.low - 60, b.close - 50,
+                                  b.volume * 9, b.contract) for b in base[cut:]]
+        r = backtest(noisy, C)
+        known = base[cut].ts
+        assert [a for a in r.alerts if a.at <= known] == [a for a in full.alerts if a.at <= known]
+        # A time exit at `known` uses that candle's open, which is known then.
+        assert [t for t in r.trades if t.exit_ts < known] == \
+            [t for t in full.trades if t.exit_ts < known]
+
+
+def test_band_uses_this_and_earlier_candles_only():
+    bars = five()
+    whole = Bands(3.0)
+    values = [whole.update(b) for b in bars]
+    for k in range(1, len(bars)):
+        part = Bands(3.0)
+        assert [part.update(b) for b in bars[:k]] == values[:k]
+
+
+def test_band_formula():
+    b = Bands(3.0)
+    bars = [Bar(EVENING, 10, 12, 8, 10, 1), Bar(EVENING + 5 * MINUTE, 20, 22, 18, 20, 3)]
+    b.update(bars[0])
+    v = b.update(bars[1])
+    vwap = (10 * 1 + 20 * 3) / 4
+    sd = ((100 * 1 + 400 * 3) / 4 - vwap ** 2) ** 0.5
+    assert v == pytest.approx(vwap - 3 * sd)
+
+
+def test_band_touches_count_only_from_7_30_pm():
+    quiet = [(5000, 5000.5, 4999.5, 5000, 100)] * 18  # 6:00 to 7:25 PM
+    dip = (5000, 5000, 4980, 4999, 100)
+    for at, counted in ((quiet + [dip], True), (quiet[:-1] + [dip], False)):
+        s = Signals(C)
+        for b in five(spec=at):
+            s.on_bar(b)
+        assert ("band" in s.levels) is counted
+
+
+def test_the_zone_is_not_touchable_by_its_confirming_candles():
+    spec = edited({4: (4999.75, 5000.25, 4998, 5000, 300), 6: (5000.25, 5000.75, 4997, 5000.5,
+                                                               300)})
+    s = Signals(C)
+    for b in five(spec=spec[:7]):
+        s.on_bar(b)
+    assert not any(isinstance(k, tuple) and k[0] == 4996 for k in s.levels)
+
+
+def test_volume_window_is_this_evenings_last_18_candles():
+    s = Signals(C)
+    bars = five()
+    for b in day_before() + bars[:53]:
+        s.on_bar(b)
+    assert list(s.volume) == [b.volume for b in bars[35:53]]
+
+
+def test_a_new_session_starts_the_evening_over():
+    s = Signals(C)
+    for b in five():
+        s.on_bar(b)
+    s.on_bar(Bar(EVENING + timedelta(days=1), 5000, 5000, 5000, 5000, 7, "X"))
+    assert list(s.volume) == [7] and s.levels == {} and s.waiting == []
+
+
+# Each setup rule can stop the alert
+
+def test_a_failed_bounce_resets_the_level():
+    s = Signals(C)
+    spec = candles()[:14] + [(4999, 5000, 4998.75, 4999.5, 300)] * 6
+    for b in five(spec=spec):
+        s.on_bar(b)
+    assert s.levels[ZONE].bounces == 0
+
+
+def test_the_bounce_candle_is_not_also_a_new_touch():
+    s = Signals(C)
+    for b in five(spec=candles()[:16]):
+        s.on_bar(b)
+    # Candle 14 completes bounce 2 and its low is in the zone, but it isn't touch 3.
+    assert s.levels[ZONE].bounces == 2 and s.levels[ZONE].watch_low is None
+
+
+def test_a_level_needs_the_required_bounces():
+    assert scene(cfg=replace(C, proven_bounces=3)).alerts == []
+
+
+def test_rsi_must_be_under_the_limit():
+    assert scene(cfg=replace(C, rsi_below=14)).alerts == []
+
+
+def test_volume_must_be_shrinking():
+    spec = candles()
+    spec[40:53] = [(*x[:4], 300) for x in spec[40:53]]
+    assert scene(spec=spec).alerts == []
+
+
+def test_gap_must_clear_the_first_candles_high():
+    assert scene(spec=edited({54: (5007.75, 5010, 5004, 5009.75, 100)})).alerts == []
+
+
+def test_push_must_reach_12_5_points():
+    assert scene(spec=edited({54: (5007.75, 5009.25, 5004.5, 5009, 100)})).alerts == []
+
+
+@pytest.mark.parametrize("minutes, alerts", [(55, 1), (60, 0)])
+def test_no_alert_after_11_30_pm(minutes, alerts):
+    r = scene(start=EVENING + timedelta(minutes=minutes))
+    assert len(r.alerts) == alerts
+
+
+@pytest.mark.parametrize("before", [[], day_before("W")])
+def test_roll_evenings_and_the_first_session_make_no_alert(before):
+    assert scene(before=before).alerts == []
+
+
+def test_a_contract_change_during_the_evening_skips_it():
+    bars = day_before() + ones(five())
+    bars[100:] = [Bar(*(getattr(b, k) for k in ("ts", "open", "high", "low", "close",
+                                                "volume")), "Y") for b in bars[100:]]
+    assert EVENING.date() in {d.replace(day=d.day - 1) for d in roll_sessions(bars)}
+
+
+# Limits (rule 18)
+
+def every_candle(monkeypatch, limit_offset):
+    from treeframe import entry_a
+
+    def always(self, b):
+        return entry_a.Signal(b.low + limit_offset, "test")
+
+    monkeypatch.setattr(entry_a.Signals, "on_bar", always)
+
+
+def test_at_most_three_alerts_and_one_order_at_a_time(monkeypatch):
+    every_candle(monkeypatch, -100)  # never fills
+    r = scene()
+    assert len(r.alerts) == 3 and r.unfilled == 3
+    gaps = [b.at - a.at for a, b in zip(r.alerts, r.alerts[1:], strict=False)]
+    assert all(g >= timedelta(minutes=25) for g in gaps)
+
+
+def test_ten_minute_cooldown_after_a_trade(monkeypatch):
+    every_candle(monkeypatch, 5)  # fills at once
+    bars = day_before() + [Bar(EVENING + i * MINUTE, 5000, 5001, 4980 - i % 7, 5000, 10, "X")
+                           for i in range(300)]
+    r = backtest(bars, C)
+    assert len(r.trades) >= 2
+    for t, a in zip(r.trades, r.alerts[1:], strict=False):
+        assert a.at - t.exit_ts >= timedelta(minutes=10)
+
+
+def test_backtest_and_single_order_simulation_agree():
+    tail = flat(5009, 2) + [(5009, 5009, 5004.25, 5005), (5005, 5017.25, 5005, 5017)]
+    bars = day_before() + ones(five()) + after(tail)
+    r = backtest(bars, C)
+    start = next(i for i, b in enumerate(bars) if b.ts >= ALERT)
+    assert simulate_order(bars, start, r.alerts[0], C) == r.trades[0]
+
+
+# Patterns
+
+def b(o, h, low, c):
+    return Bar(EVENING, o, h, low, c, 1)
+
+
+def test_patterns():
+    assert hammer(b(10, 10.2, 8, 10.1))
+    assert not hammer(b(10, 11, 8, 10.1))  # upper wick too long
+    assert not hammer(b(10, 10.1, 9, 10.05))  # range under 2 points
+    assert harami(b(10, 10, 7, 7.5), b(8, 9.5, 8, 9))
+    assert not harami(b(10, 10, 7, 8.5), b(8, 9.5, 8, 9))  # first body under 2
+    assert morning_star(b(10, 10, 7, 7.5), b(7.5, 7.6, 6.5, 7.2), b(7.3, 9.5, 7.2, 9))
+    assert not morning_star(b(10, 10, 7, 7.5), b(7.5, 7.6, 6.5, 7.2), b(7.3, 8.6, 7.2, 8.5))
+    assert three_white_soldiers(b(10, 11.2, 10, 11), b(10.5, 12.2, 10.5, 12),
+                                b(11.5, 13.2, 11.5, 13))
+    assert not three_white_soldiers(b(10, 11.2, 10, 11), b(9.5, 12.2, 9.5, 12),
+                                    b(11.5, 13.2, 11.5, 13))  # opens below the body
+
+
+# Random comparison (B1)
+
+def test_random_baseline_runs_and_uses_eligible_candles_only():
+    tail = flat(5009, 2) + [(5009, 5009, 5004.25, 5005)] + flat(5006, 300)
+    bars = day_before() + ones(five()) + after(tail)
+    r = backtest(bars, C)
+    base = random_baseline(bars, r.trades, replace(C, runs=40))
+    assert base.runs == 40 and 0 < base.p_value <= 1
+    assert random_baseline(day_before() + ones(five()), r.trades, C) is None  # no eligible
+
+
+def test_default_is_5000_runs_and_the_bar_is_0_28_percent():
+    assert C.runs == 5000 and P_LIMIT == pytest.approx(0.05 / 18)
+
+
+# Scoring
+
+def fake_trade(net, day):
+    t = datetime(2020, 1, 1, tzinfo=UTC) + timedelta(days=day)
+    return Trade("x", Side.LONG, t.date(), t, t, 1, t, 1, Outcome.TARGET, False, net, "x")
+
+
+def test_under_100_trades_is_not_enough():
+    verdict, _ = score(Result(trades=[fake_trade(600, d) for d in range(99)]), None, C)
+    assert verdict == "NOT ENOUGH TRADES"
+
+
+def test_pass_needs_every_check(monkeypatch):
+    from treeframe.entry_a import Baseline
+
+    good = Result(trades=[fake_trade(600 if d % 2 else -200, d) for d in range(200)])
+    assert score(good, Baseline(5000, -30, 0.0002), C)[0] == "PASS"
+    assert score(good, Baseline(5000, -30, 0.01), C)[0] == "FAIL"
+    assert score(good, None, C)[0] == "FAIL"
+    one_lucky = Result(trades=[fake_trade(-1, d) for d in range(199)] + [fake_trade(9999, 300)])
+    assert score(one_lucky, Baseline(5000, -30, 0.0002), C)[0] == "FAIL"
+
+
+# Data, holdout and the single run (B13, B14)
+
+def write_csv(path, rows):
+    path.write_text("ts,open,high,low,close,volume,contract\n" + "".join(rows))
+
+
+def test_holdout_rows_are_never_read(tmp_path):
+    path = tmp_path / "mes.csv"
+    write_csv(path, ["2026-07-19T21:58:00+00:00,1,1,1,1,1,MESU6\n",
+                     "2026-07-19T21:59:00+00:00,1,1,1,1,1,MESU6\n",
+                     # 18:00 New York on July 19 starts the July 20 session: never parsed,
+                     # so even an impossible candle can't cause an error.
+                     "2026-07-19T22:00:00+00:00,1,0,9,not a price,1,MESU6\n"])
+    bars, fake = load_before_holdout(path)
+    assert len(bars) == 2 and not fake
+
+
+def test_a_lock_file_with_an_earlier_date_wins(tmp_path):
+    path = tmp_path / "mes.csv"
+    write_csv(path, ["2026-07-10T15:00:00+00:00,1,1,1,1,1,MESU6\n"])
+    (tmp_path / "mes.csv.holdout.json").write_text(json.dumps({"holdout_start": "2026-07-01"}))
+    with pytest.raises(DataError, match="no data before"):
+        load_before_holdout(path)
+
+
+def real_file(tmp_path):
+    path = tmp_path / "mes.csv"
+    rows = [f"{(EVENING + i * MINUTE).isoformat()},5000,5001,4999,5000,10,MESH1\n"
+            for i in range(30)]
+    write_csv(path, rows)
+    return path
+
+
+def test_real_data_needs_an_audit(tmp_path, capsys):
+    cmd = ["entry-a", "--csv", str(real_file(tmp_path)), "--out", str(tmp_path / "r"),
+           "--results", str(tmp_path / "res")]
+    assert main(cmd) == 1
+    assert "APPROVE" in capsys.readouterr().err
+
+
+def test_real_data_runs_only_once(tmp_path):
+    path, res = real_file(tmp_path), tmp_path / "res"
+    verdict, _ = run(path, tmp_path / "r", res, "UTC", audited=True)
+    saved = (res / "entry_a_result.json").read_text()
+    again, text = run(path, tmp_path / "r", res, "UTC", audited=True)
+    assert again == verdict and "already run" in text
+    assert (res / "entry_a_result.json").read_text() == saved
+
+
+def test_fake_data_saves_no_result(tmp_path):
+    verdict, text = run(__import__("pathlib").Path("sample_data/FAKE_mes_1m.csv.gz"),
+                        tmp_path / "r", tmp_path / "res", "UTC", audited=False)
+    assert "FAKE" in text and not (tmp_path / "res").exists()
+
+
+def test_orders_are_simulated_never_sent():
+    import treeframe.entry_a as m
+
+    source = __import__("inspect").getsource(m)
+    assert "smtplib" not in source and "requests" not in source
+    assert Order.__module__ == "treeframe.entry_a"
+
+
+# More edges
+
+def test_a_bounce_must_be_more_than_15_points():
+    for high, bounced in ((4998 + 15, 0), (4998 + 15.25, 1)):
+        spec = candles()[:9] + [(4999, high, 4998.75, 5007, 300)]
+        s = Signals(C)
+        for b in five(spec=spec):
+            s.on_bar(b)
+        assert s.levels[ZONE].bounces == bounced
+
+
+def test_a_close_below_the_zone_kills_it_and_is_not_a_touch():
+    spec = candles()[:16] + [(5010, 5010, 4990, 4995, 300)]  # the zone has 2 bounces here
+    s = Signals(C)
+    for b in five(spec=spec):
+        s.on_bar(b)
+    assert ZONE not in s.levels and not any(q for _, q, _ in s.recent)
+
+
+@pytest.mark.parametrize("prior, alerts", [(47, 1), (48, 0)])
+def test_volume_needs_18_evening_candles(prior, alerts):
+    # The scene's pattern ends on the 53rd evening candle: 6 + 47 fit, 6 + 48 don't.
+    assert len(scene(cfg=replace(C, vol_prior=prior)).alerts) == alerts
+
+
+@pytest.mark.parametrize("first, alerts", [((22, 25), 1), ((22, 30), 0)])
+def test_the_pattern_must_close_after_the_first_setup_time(first, alerts):
+    from datetime import time
+
+    assert len(scene(cfg=replace(C, first_setup=time(*first))).alerts) == alerts
+
+
+def test_morning_star_middle_body_is_small():
+    assert not morning_star(b(10, 10, 7, 7.5), b(7.5, 8.6, 6.5, 8.5), b(7.3, 9.5, 7.2, 9))
+
+
+def test_patterns_never_span_a_data_gap():
+    s = Signals(C)
+    bars = five()
+    for x in bars[:20]:
+        s.on_bar(x)
+    s.on_bar(Bar(bars[20].ts + timedelta(minutes=5), *candles()[20], "X"))
+    assert len(s.recent) == 1
+
+
+def test_the_95_percent_range_must_be_above_zero():
+    from treeframe.entry_a import Baseline
+
+    wide = Result(trades=[fake_trade(1000 if d % 2 else -980, d) for d in range(200)])
+    verdict, n = score(wide, Baseline(5000, -30, 0.0002), C)
+    assert n["avg"] > 0 and n["avg_without_best"] > 0 and n["avg_ci"][0] < 0
+    assert verdict == "FAIL"
+
+
+def test_average_without_the_best_trade():
+    _, n = score(Result(trades=[fake_trade(x, d) for d, x in enumerate((10, 20, 600))]), None, C)
+    assert n["avg_without_best"] == 15
