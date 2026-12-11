@@ -1,4 +1,4 @@
-"""Entry A (idea 18): a reversal long at a proven level. Rules are in ENTRY_A.md.
+"""Entry A (idea 18, ENTRY_A.md) and its looser version (idea 20, IDEA_20.md).
 
 Signals use closed 5m candles. The limit order and exits use 1m candles. Rule numbers in the
 comments match ENTRY_A.md. Alerts only: nothing here places an order.
@@ -10,7 +10,7 @@ import random
 import subprocess
 from collections import Counter, defaultdict, deque
 from collections.abc import Sequence
-from dataclasses import asdict, dataclass, field
+from dataclasses import asdict, dataclass, field, replace
 from datetime import UTC, date, datetime, time, timedelta
 from math import sqrt
 from pathlib import Path
@@ -55,7 +55,7 @@ class EntryAConfig:
     bounce_bars: int = 6  # rule 4
     proven_bounces: int = 2  # rule 5
     rsi_len: int = 14  # rule 7
-    rsi_below: float = 20.0  # rule 7
+    rsi_below: float | None = 20.0  # rule 7. None: no RSI rule, and RSI isn't computed
     vol_recent: int = 6  # rule 8
     vol_prior: int = 12  # rule 8
     push_pts: float = 12.5  # rule 9
@@ -66,6 +66,16 @@ class EntryAConfig:
     zone_life_bars: int = 276
     runs: int = 5000  # B1
     min_trades: int = 100
+    idea: int = 18
+    scored_ideas: int = 18  # the pass bar is 5% split over this many
+
+    @property
+    def p_limit(self) -> float:
+        return 0.05 / self.scored_ideas
+
+    @property
+    def prefix(self) -> str:
+        return "entry_a" if self.idea == 18 else f"idea{self.idea}"
 
     @property
     def slip(self) -> float:
@@ -74,6 +84,14 @@ class EntryAConfig:
     def net(self, entry: float, exit_price: float) -> float:
         usd = (exit_price - entry) * self.point_value * self.contracts
         return round(usd - self.commission_rt * self.contracts, 2)
+
+
+def idea_20() -> "EntryAConfig":
+    """IDEA_20.md: one bounce, second touch on, no RSI. Everything else as idea 18."""
+    return replace(EntryAConfig(), idea=20, scored_ideas=19, proven_bounces=1, rsi_below=None)
+
+
+IDEAS = {18: EntryAConfig, 20: idea_20}
 
 
 def evening(bar: Bar) -> bool:
@@ -208,7 +226,9 @@ class Signals:
         if live:
             alive = {self._key(z, born) for z, born in self.zones._zones}
             self.levels = {k: v for k, v in self.levels.items() if k == "band" or k in alive}
-        self.rsi.update(b.close)
+        use_rsi = self.c.rsi_below is not None  # idea 20: RSI isn't computed at all
+        if use_rsi:
+            self.rsi.update(b.close)
         if not live:
             return None
 
@@ -216,7 +236,7 @@ class Signals:
         self.volume.append(b.volume)
         if self.recent and b.ts - self.recent[-1][0].ts != FIVE:
             self.recent.clear()
-        self.recent.append((b, qualifying, self.rsi.value))
+        self.recent.append((b, qualifying, self.rsi.value if use_rsi else None))
         signal = self._fvg(b)
         self._patterns(b)
         return signal
@@ -278,7 +298,8 @@ class Signals:
                 continue
             if not any(q for _, q, _ in group):  # rule 6: includes the third touch
                 continue
-            if not any(r is not None and r < c.rsi_below for _, _, r in group):  # rule 7
+            if c.rsi_below is not None and not any(
+                    r is not None and r < c.rsi_below for _, _, r in group):  # rule 7
                 continue
             self.waiting.append(Waiting(self.n, min(x[0].low for x in group), name))
 
@@ -322,17 +343,19 @@ class Position:
 class LimitTrader:
     """Rules 12 to 17 and B11, one 1m candle at a time. Simulated only."""
 
-    def __init__(self, c: EntryAConfig):
-        self.c = c
+    def __init__(self, c: EntryAConfig, count_only: bool = False):
+        self.c, self.count_only = c, count_only
         self.order: Order | None = None
         self.pos: Position | None = None
         self.last_exit: datetime | None = None
         self.prev: Bar | None = None
         self.unfilled = 0
+        self.fills = 0
+        self.held: datetime | None = None  # B16: a counted fill, held for the longest trade
 
     @property
     def busy(self) -> bool:
-        return self.order is not None or self.pos is not None
+        return self.order is not None or self.pos is not None or self.held is not None
 
     def submit(self, order: Order) -> None:
         if self.busy:
@@ -341,6 +364,13 @@ class LimitTrader:
 
     def on_bar(self, b: Bar) -> Trade | None:
         trade = None
+        if self.held is not None:
+            prev = self.prev
+            new_day = prev and session_date(b.ts) != session_date(prev.ts)
+            if new_day or (prev and b.contract != prev.contract):
+                self.last_exit, self.held = prev.ts + MINUTE, None  # as a forced exit would
+            elif b.ts >= self.held:
+                self.last_exit, self.held = b.ts, None  # as the 30-minute time exit would
         if self.pos:
             trade = self._force_exit(b) or self._manage(b)
         elif self.order:
@@ -359,6 +389,10 @@ class LimitTrader:
         if b.low > o.limit - c.fill_through_ticks * c.tick:
             return None
         self.order = None
+        self.fills += 1
+        if self.count_only:  # B15: stop at the fill, never look at what came after
+            self.held = b.ts + timedelta(minutes=c.hold_min)
+            return None
         entry = o.limit
         self.pos = Position(o, b.ts, entry, entry - c.stop_pts, entry + c.target_pts)
         if b.low <= self.pos.stop:  # Audit 03: a stop counts, a target can't
@@ -412,12 +446,13 @@ class Result:
     alerts: list[Order] = field(default_factory=list)
     trades: list[Trade] = field(default_factory=list)
     unfilled: int = 0
+    fills: int = 0
 
 
-def backtest(bars: Sequence[Bar], c: EntryAConfig) -> Result:
+def backtest(bars: Sequence[Bar], c: EntryAConfig, count_only: bool = False) -> Result:
     """Strictly in time order: each 1m candle first updates the open trade, then may alert."""
     skip = roll_sessions(bars)
-    agg, signals, trader = Aggregator(5), Signals(c), LimitTrader(c)
+    agg, signals, trader = Aggregator(5), Signals(c), LimitTrader(c, count_only)
     count: Counter[date] = Counter()
     result, last = Result(), None
     for bar in bars:
@@ -442,7 +477,7 @@ def backtest(bars: Sequence[Bar], c: EntryAConfig) -> Result:
             order = Order(f"{now:%Y%m%dT%H%MZ}-A", now, sig.limit, bar.contract, day, sig.reason)
             trader.submit(order)
             result.alerts.append(order)
-    result.unfilled = trader.unfilled
+    result.unfilled, result.fills = trader.unfilled, trader.fills
     return result
 
 
@@ -530,7 +565,7 @@ def score(result: Result, base: Baseline | None, c: EntryAConfig) -> tuple[str, 
         years[t.session.year].append(t.net_usd)
     if s.n < c.min_trades:
         verdict = "NOT ENOUGH TRADES"
-    elif (s.avg_ci[0] > 0 and base and base.p_value < P_LIMIT
+    elif (s.avg_ci[0] > 0 and base and base.p_value < c.p_limit
           and without_best is not None and without_best > 0):
         verdict = "PASS"
     else:
@@ -541,14 +576,14 @@ def score(result: Result, base: Baseline | None, c: EntryAConfig) -> tuple[str, 
         "avg_without_best": without_best, "outcomes": s.outcomes, "ambiguous": s.ambiguous,
         "worst": pnl[0] if pnl else None, "over_300": sum(x < -300 for x in pnl),
         "fill_rate": s.n / len(result.alerts) if result.alerts else None,
-        "random": asdict(base) if base else None, "p_limit": P_LIMIT,
+        "random": asdict(base) if base else None, "p_limit": c.p_limit,
         "by_year": {y: {"trades": len(v), "avg": sum(v) / len(v)}
                     for y, v in sorted(years.items())},
     }
     return verdict, numbers
 
 
-def report(verdict: str, n: dict, data: str) -> str:
+def report(verdict: str, n: dict, data: str, idea: int = 18) -> str:
     def usd(x):
         return "n/a" if x is None else f"${x:,.2f}"
 
@@ -558,7 +593,7 @@ def report(verdict: str, n: dict, data: str) -> str:
     lo, hi = n["avg_ci"]
     rnd = n["random"]
     lines = [
-        f"# Entry A (idea 18): {verdict}", "",
+        f"# Entry A (idea {idea}): {verdict}", "",
         f"Data: {data}. Fees and slippage included. Holdout not opened.", "",
         "| | |", "|---|---:|",
         f"| Alerts | {n['alerts']} |", f"| Filled trades | {n['filled']} |",
@@ -623,42 +658,91 @@ def code_version() -> str:
     return head + ("+changes" if dirty else "")
 
 
-def run(path: Path, out: Path, results: Path, tz: str, audited: bool,
-        c: EntryAConfig = EntryAConfig()) -> tuple[str, str]:
+def _done(paths: Sequence[Path]) -> dict | None:
+    for p in paths:
+        if p.exists():
+            return json.loads(p.read_text())
+    return None
+
+
+def _record(path: Path, bars: Sequence[Bar], verdict: str, numbers: dict, text: str) -> str:
+    return json.dumps({
+        "run_at": datetime.now(UTC).isoformat(timespec="seconds"), "verdict": verdict,
+        "code": code_version(), "data_file": path.name, "data_sha256": sha256(path),
+        "rows_used": len(bars), "first_candle": bars[0].ts.isoformat(),
+        "last_candle": bars[-1].ts.isoformat(), "numbers": numbers, "report": text},
+        indent=2, default=str)
+
+
+def _start(lock: Path) -> None:
+    """Written before the run, so a crash part way through still counts as the one run."""
+    lock.write_text(json.dumps({
+        "verdict": "STARTED, NOT FINISHED", "code": code_version(),
+        "started_at": datetime.now(UTC).isoformat(timespec="seconds"),
+        "report": "The run started but didn't finish. Tell Marco; don't rerun it.\n"}))
+
+
+def count(path: Path, results: Path, tz: str, audited: bool, c: EntryAConfig) -> tuple[str, str]:
+    """B15: alerts and fills only, once. Nothing after a fill is computed."""
     bars, fake = load_before_holdout(path, tz)
-    saved = results / "entry_a_result.json"
-    # B14: a second lock beside the data file, so another --results folder can't rerun it.
-    lock = Path(f"{path}.entry_a_run.json")
+    saved = results / f"{c.prefix}_count.json"
+    lock = Path(f"{path}.{c.prefix}_count.json")
     if not fake:
-        for done in (saved, lock):
-            if done.exists():
-                d = json.loads(done.read_text())
-                return d["verdict"], "This test has already run. Saved result:\n\n" + d["report"]
-        # Written before the run, so a crash part way through still counts as the one run.
-        lock.write_text(json.dumps({
-            "verdict": "STARTED, NOT FINISHED", "code": code_version(),
-            "started_at": datetime.now(UTC).isoformat(timespec="seconds"),
-            "report": "The run started but didn't finish. Tell Marco; don't rerun it.\n"}))
+        if d := _done((saved, lock)):
+            return d["verdict"], "This count has already run. Saved result:\n\n" + d["report"]
+        if not audited:
+            raise DataError("real data needs an auditor's APPROVE first. "
+                            "Add --audited only after one is recorded.")
+        _start(lock)
+    r = backtest(bars, c, count_only=True)
+    verdict = "ENOUGH FILLS, SCORED RUN ALLOWED" if r.fills >= c.min_trades \
+        else "NOT ENOUGH TRADES (count only)"
+    label = f"{'FAKE' if fake else 'real MES'}, {bars[0].ts:%Y-%m-%d} to {bars[-1].ts:%Y-%m-%d}"
+    text = (f"# Idea {c.idea} count gate: {verdict}\n\nData: {label}. Holdout not opened. "
+            "No exit, profit or loss was computed.\n\n| | |\n|---|---:|\n"
+            f"| Alerts | {len(r.alerts)} |\n| Filled | {r.fills} |\n"
+            f"| Not filled | {r.unfilled} |\n| Needed | {c.min_trades} |\n")
+    numbers = {"alerts": len(r.alerts), "fills": r.fills, "unfilled": r.unfilled}
+    if not fake:
+        record = _record(path, bars, verdict, numbers, text)
+        lock.write_text(record)
+        results.mkdir(parents=True, exist_ok=True)
+        saved.write_text(record)
+    return verdict, text
+
+
+def run(path: Path, out: Path, results: Path, tz: str, audited: bool,
+        c: EntryAConfig | None = None) -> tuple[str, str]:
+    c = c or EntryAConfig()
+    bars, fake = load_before_holdout(path, tz)
+    saved = results / f"{c.prefix}_result.json"
+    # B14: a second lock beside the data file, so another --results folder can't rerun it.
+    lock = Path(f"{path}.{c.prefix}_run.json")
+    if not fake:
+        if d := _done((saved, lock)):
+            return d["verdict"], "This test has already run. Saved result:\n\n" + d["report"]
         if not audited:
             raise DataError("real data needs an auditor's APPROVE first (B14). "
                             "Add --audited only after one is recorded.")
+        if c.idea != 18:  # B15: only after a count of 100+ fills, from the same code
+            gate = _done((results / f"{c.prefix}_count.json",
+                          Path(f"{path}.{c.prefix}_count.json")))
+            if gate is None or gate["numbers"].get("fills", 0) < c.min_trades:
+                raise DataError(f"idea {c.idea} needs a count of {c.min_trades}+ fills first")
+            if gate["code"] != code_version() or gate["code"].endswith("+changes"):
+                raise DataError("the code changed since the count, so it can't be scored (B15)")
+        _start(lock)
     result = backtest(bars, c)
     base = random_baseline(bars, result.trades, c)
     verdict, numbers = score(result, base, c)
-    label = (f"{'FAKE' if fake else 'real MES'}, {bars[0].ts:%Y-%m-%d} to "
-             f"{bars[-1].ts:%Y-%m-%d}")
-    text = report(verdict, numbers, label)
+    label = f"{'FAKE' if fake else 'real MES'}, {bars[0].ts:%Y-%m-%d} to {bars[-1].ts:%Y-%m-%d}"
+    text = report(verdict, numbers, label, c.idea)
     out.mkdir(parents=True, exist_ok=True)
-    (out / "entry_a_report.md").write_text(text)
+    (out / f"{c.prefix}_report.md").write_text(text)
     rows = [asdict(t) | {"side": t.side.name} for t in result.trades]
-    pd.DataFrame(rows).to_csv(out / "entry_a_trades.csv", index=False)
+    pd.DataFrame(rows).to_csv(out / f"{c.prefix}_trades.csv", index=False)
     if not fake:
-        record = json.dumps({
-            "run_at": datetime.now(UTC).isoformat(timespec="seconds"), "verdict": verdict,
-            "code": code_version(), "data_file": path.name, "data_sha256": sha256(path),
-            "rows_used": len(bars), "first_candle": bars[0].ts.isoformat(),
-            "last_candle": bars[-1].ts.isoformat(), "numbers": numbers, "report": text},
-            indent=2, default=str)
+        record = _record(path, bars, verdict, numbers, text)
         lock.write_text(record)
         results.mkdir(parents=True, exist_ok=True)
         saved.write_text(record)

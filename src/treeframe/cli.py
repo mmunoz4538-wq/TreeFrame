@@ -157,9 +157,13 @@ def cmd_foreign(a) -> None:
 
 
 def cmd_entry_a(a) -> int:
-    from .entry_a import run
+    from .entry_a import IDEAS, count, run
 
-    verdict, text = run(Path(a.csv), Path(a.out), Path(a.results), a.tz, a.audited)
+    c = IDEAS[a.idea]()
+    if a.count_only:
+        verdict, text = count(Path(a.csv), Path(a.results), a.tz, a.audited, c)
+    else:
+        verdict, text = run(Path(a.csv), Path(a.out), Path(a.results), a.tz, a.audited, c)
     print(text)
     return 0
 
@@ -199,18 +203,22 @@ def main(argv: list[str] | None = None) -> int:
     g.add_argument("--out", default="results")
     g.set_defaults(fn=cmd_foreign)
 
-    e = sub.add_parser("entry-a", help="Entry A (idea 18), one run on real data")
+    e = sub.add_parser("entry-a", help="Entry A, ideas 18 and 20, one run each on real data")
     e.add_argument("--csv", default="sample_data/FAKE_mes_1m.csv.gz")
     e.add_argument("--tz", default="UTC", help="timezone of timestamps that have no offset")
     e.add_argument("--out", default="reports/entry_a")
     e.add_argument("--results", default="results")
     e.add_argument("--audited", action="store_true",
                    help="only after an auditor's APPROVE is recorded")
+    e.add_argument("--idea", type=int, choices=[18, 20], default=18,
+                   help="18: ENTRY_A.md, 20: IDEA_20.md (one bounce, no RSI)")
+    e.add_argument("--count-only", action="store_true",
+                   help="count alerts and fills only (idea 20's gate, B15)")
     e.set_defaults(fn=cmd_entry_a)
 
     a = p.parse_args(argv)
     try:
-        a.fn(a)
+        return a.fn(a) or 0
     except (DataError, FileNotFoundError) as e:
         print(f"error: {e}", file=sys.stderr)
         return 1

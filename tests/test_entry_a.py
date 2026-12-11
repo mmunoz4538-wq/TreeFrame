@@ -526,3 +526,124 @@ def test_the_95_percent_range_must_be_above_zero():
 def test_average_without_the_best_trade():
     _, n = score(Result(trades=[fake_trade(x, d) for d, x in enumerate((10, 20, 600))]), None, C)
     assert n["avg_without_best"] == 15
+
+
+# Idea 20 (IDEA_20.md): one bounce, no RSI, count gate
+
+def test_idea_20_settings():
+    from treeframe.entry_a import idea_20
+
+    c = idea_20()
+    assert (c.idea, c.proven_bounces, c.rsi_below) == (20, 1, None)
+    assert c.p_limit == pytest.approx(0.05 / 19) and c.prefix == "idea20"
+    assert (c.stop_pts, c.target_pts, c.contracts, c.runs) == (5, 12.5, 10, 5000)
+
+
+def test_idea_20_never_computes_rsi():
+    from treeframe.entry_a import idea_20
+
+    s = Signals(idea_20())
+    for x in five():
+        s.on_bar(x)
+    assert s.rsi.value is None and all(r is None for _, _, r in s.recent)
+
+
+def test_idea_20_qualifies_on_the_second_touch():
+    from treeframe.entry_a import idea_20
+
+    for c, want in ((C, False), (idea_20(), True)):
+        s = Signals(c)
+        for x in five(spec=candles()[:14]):
+            s.on_bar(x)
+        assert s.recent[-1][1] is want  # candle 13 is touch 2, after one bounce
+
+
+def test_idea_20_doesnt_need_low_rsi():
+    from treeframe.entry_a import idea_20
+
+    assert scene(cfg=replace(C, rsi_below=14)).alerts == []
+    assert scene(cfg=replace(idea_20(), rsi_below=None)).alerts
+
+
+def test_count_only_never_looks_past_the_fill(monkeypatch):
+    from treeframe import entry_a
+
+    def forbidden(*a, **k):
+        raise AssertionError("the count computed an exit")
+
+    for name in ("_manage", "_close", "_force_exit"):
+        monkeypatch.setattr(entry_a.LimitTrader, name, forbidden)
+    tail = flat(5009, 2) + [(5009, 5009, 4999, 5000)] + flat(5000, 60)  # would be a stop
+    r = backtest(day_before() + ones(five()) + after(tail), C, count_only=True)
+    assert r.fills == 1 and r.trades == []
+
+
+def test_count_and_scored_run_agree_on_fills_in_the_scene():
+    tail = flat(5009, 2) + [(5009, 5009, 5004.25, 5005)] + flat(5006, 60)
+    bars = day_before() + ones(five()) + after(tail)
+    assert backtest(bars, C, count_only=True).fills == len(backtest(bars, C).trades) == 1
+
+
+def test_count_holds_each_fill_for_the_longest_trade(monkeypatch):
+    every_candle(monkeypatch, 5)  # fills at once
+    bars = day_before() + [Bar(EVENING + i * MINUTE, 5000, 5001, 4980 - i % 7, 5000, 10, "X")
+                           for i in range(300)]
+    r = backtest(bars, C, count_only=True)
+    assert r.fills >= 2
+    for a, b2 in zip(r.alerts, r.alerts[1:], strict=False):
+        # fill at the first minute it may, 30 minutes held, then 10 minutes of cooldown
+        assert b2.at - a.at >= timedelta(minutes=1 + 30 + 10)
+
+
+def run_count(tmp_path, audited=True):
+    from treeframe.entry_a import count, idea_20
+
+    return count(real_file(tmp_path), tmp_path / "res", "UTC", audited, idea_20())
+
+
+def test_count_runs_once_and_needs_an_audit(tmp_path):
+    with pytest.raises(DataError, match="APPROVE"):
+        run_count(tmp_path, audited=False)
+    assert not list(tmp_path.glob("*.idea20_count.json"))  # a refused run leaves no lock
+    verdict, text = run_count(tmp_path)
+    assert verdict.startswith("NOT ENOUGH") and "No exit, profit or loss" in text
+    saved = json.loads((tmp_path / "res" / "idea20_count.json").read_text())
+    assert set(saved["numbers"]) == {"alerts", "fills", "unfilled"}
+    again, text = run_count(tmp_path)
+    assert "already run" in text
+
+
+def test_a_refused_scored_run_leaves_no_lock(tmp_path):
+    path = real_file(tmp_path)
+    with pytest.raises(DataError):
+        run(path, tmp_path / "r", tmp_path / "res", "UTC", audited=False)
+    assert not list(tmp_path.glob("*.entry_a_run.json"))
+
+
+def test_idea_20_scoring_needs_a_count_of_100(tmp_path):
+    from treeframe.entry_a import code_version, idea_20
+
+    path, res = real_file(tmp_path), tmp_path / "res"
+    with pytest.raises(DataError, match="count of 100"):
+        run(path, tmp_path / "r", res, "UTC", True, idea_20())
+    res.mkdir()
+    gate = {"verdict": "x", "report": "x", "numbers": {"fills": 99}, "code": code_version()}
+    (res / "idea20_count.json").write_text(json.dumps(gate))
+    with pytest.raises(DataError, match="count of 100"):
+        run(path, tmp_path / "r", res, "UTC", True, idea_20())
+    gate = {"verdict": "x", "report": "x", "numbers": {"fills": 120}, "code": "old"}
+    (res / "idea20_count.json").write_text(json.dumps(gate))
+    with pytest.raises(DataError, match="code changed"):
+        run(path, tmp_path / "r", res, "UTC", True, idea_20())
+    assert not list(tmp_path.glob("*.idea20_run.json"))
+    gate["code"] = code_version()
+    if not gate["code"].endswith("+changes"):  # only checkable with committed code
+        (res / "idea20_count.json").write_text(json.dumps(gate))
+        verdict, _ = run(path, tmp_path / "r", res, "UTC", True, idea_20())
+        assert verdict == "NOT ENOUGH TRADES"
+
+
+def test_idea_18_result_files_keep_their_names():
+    from treeframe.entry_a import idea_20
+
+    assert C.prefix == "entry_a" and idea_20().prefix == "idea20"

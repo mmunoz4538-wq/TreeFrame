@@ -79,6 +79,10 @@ Audit 05 agreed: with only 22 evenings holding two bounces and at most 3 alerts 
 reading of a rule could have reached 100 trades. A looser version is a new idea (20 or later, since 19
 is the flip), and its rules must say these counts were already seen.
 
+**Idea 20 (Entry A, one bounce, no RSI):** rules in [IDEA_20.md](IDEA_20.md), labeled as chosen after
+seeing idea 18's counts. Code written and tested on made-up prices only. **Not run.** It waits for a
+new auditor, then a count-only gate (alerts and fills, no profit) runs once.
+
 Dip buy (both data sets were also used by the research it came from):
 
 | Dip buy | Period | Trades | Win rate | Avg per trade | Verdict |
@@ -224,6 +228,8 @@ target. Timeouts make the true figure higher.
   dip buy tried **100+** more combinations. Counting those, the 0.28% bar is too easy for any idea
   taken from that report.
 - Entry A's data, 2019 to July 2026, is not fully unseen: V1, V2 and the dip buy used those years.
+- **Count-only runs** (no profit or loss seen, so they don't raise the bar): **0** so far. Idea 20's
+  gate would be the first. Listed so a search through variants stays visible.
 - **Risk limit:** at most $300 a trade, costs included. V1's 10 contracts break this (about $325 when
   stopped). One contract with a 59-point stop loses $297.47.
 
@@ -240,7 +246,7 @@ src/treeframe/
   strategy.py    V1 rules (section 2)
   strategy_v2.py V2 rules (section 2b)
   strategy_dip.py dip buy rules (section 2e)
-  entry_a.py     Entry A, idea 18 (ENTRY_A.md)
+  entry_a.py     Entry A, ideas 18 (ENTRY_A.md) and 20 (IDEA_20.md)
   market_calendar.py  holidays and half days
   foreign.py     foreign index test (section 2f)
   risk.py        the limits in section 1
