@@ -1,0 +1,17 @@
+{
+  "run_at": "2026-12-11T06:07:37+00:00",
+  "verdict": "NOT ENOUGH TRADES (count only)",
+  "code": "64d22de28aad38d35356893b859206c6265e62cb",
+  "code_tree": "da6d258af124b9ae98cca407f1db14db79a01a90",
+  "data_file": "mes_2019.csv.gz",
+  "data_sha256": "eb0f2f4de9becd54da162ab85d91dbf8046f8f38ab2a744f1fd74ded9ec227b7",
+  "rows_used": 2537219,
+  "first_candle": "2019-05-06T00:00:00+00:00",
+  "last_candle": "2026-07-17T20:59:00+00:00",
+  "numbers": {
+    "alerts": 3,
+    "fills": 1,
+    "unfilled": 2
+  },
+  "report": "# Idea 20 count gate: NOT ENOUGH TRADES (count only)\n\nData: real MES, 2019-05-06 to 2026-07-17. Holdout not opened. No exit, profit or loss was computed.\n\n| | |\n|---|---:|\n| Alerts | 3 |\n| Filled | 1 |\n| Not filled | 2 |\n| Needed | 100 |\n"
+}

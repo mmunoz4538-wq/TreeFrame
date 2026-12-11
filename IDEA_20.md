@@ -1,6 +1,7 @@
 # Idea 20: Entry A, one bounce, no RSI. Rules, version 1
 
-**Written before any idea 20 code. Not tested. Nothing has passed.** Copied from the project's
+**Result: count gate, NOT ENOUGH TRADES (3 alerts, 1 fill; December 10, 2026). Idea 20 ends.**
+Rules written before any idea 20 code. Nothing has passed. Copied from the project's
 `IDEA_20_PROPOSAL.md` (researcher, revised 9:55 PM Pacific, December 10, 2026), after audit 06.
 Marco approved the two changes at 9:39 PM and the label and what a pass earns at 9:51 PM.
 Rule B16 was added by the builder before coding and still needs a new auditor's check.

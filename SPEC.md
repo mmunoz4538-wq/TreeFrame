@@ -80,8 +80,11 @@ reading of a rule could have reached 100 trades. A looser version is a new idea 
 is the flip), and its rules must say these counts were already seen.
 
 **Idea 20 (Entry A, one bounce, no RSI):** rules in [IDEA_20.md](IDEA_20.md), labeled as chosen after
-seeing idea 18's counts. Code written and tested on made-up prices only. **Not run.** It waits for a
-new auditor, then a count-only gate (alerts and fills, no profit) runs once.
+seeing idea 18's counts. **Count gate: NOT ENOUGH TRADES (December 10, 2026, one run).** Same data
+as idea 18, holdout not opened. **3 alerts, 1 filled, 2 not filled**, against 100 needed. No exit,
+profit or loss was computed. Audits 06, 07 and the 07 recheck approved it; it ran from the audited
+code tree `da6d258`. Result in `results/idea20_count.json`. Idea 20 ends here; no rule is loosened,
+and the number 20 isn't reused. No diagnostics were run after it, so nothing new was seen.
 
 Dip buy (both data sets were also used by the research it came from):
 
@@ -228,8 +231,8 @@ target. Timeouts make the true figure higher.
   dip buy tried **100+** more combinations. Counting those, the 0.28% bar is too easy for any idea
   taken from that report.
 - Entry A's data, 2019 to July 2026, is not fully unseen: V1, V2 and the dip buy used those years.
-- **Count-only runs** (no profit or loss seen, so they don't raise the bar): **0** so far. Idea 20's
-  gate would be the first. Listed so a search through variants stays visible.
+- **Count-only runs** (no profit or loss seen, so they don't raise the bar): **1** (idea 20, not
+  enough trades). Listed so a search through variants stays visible.
 - **Risk limit:** at most $300 a trade, costs included. V1's 10 contracts break this (about $325 when
   stopped). One contract with a 59-point stop loses $297.47.
 
