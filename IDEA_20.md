@@ -45,6 +45,17 @@ second touch on. The failed-bounce reset and the bounce-candle clarification sta
    idea 20 is scored. SPEC section 4 keeps a separate tally of count-only runs. This is count-only
    run 1.
 
+## B15 clarified after audit 07 (before any run; needs Marco's yes)
+
+- **"Same code"** means the same contents of `src/treeframe`, using the git tree hash, with nothing
+  under `src/` changed or added. It doesn't mean the same commit, because the count's result and the
+  SPEC log have to be committed between the two runs.
+- **The count refuses to start** if `src/` has uncommitted changes, so it can always be matched later.
+- **The scored run also checks the data:** the same file hash and row count as the count.
+- **The bar** is 5% ÷ 19 = 0.263%, or stricter if another idea (such as 19) is scored first. Never
+  easier.
+- **`--count-only`** is refused for idea 18.
+
 ## B16 (builder, before code): limits in the count
 
 Rule 18's limits depend on when a trade ends (one trade at a time, then a 10-minute cooldown), but

@@ -88,7 +88,12 @@ class EntryAConfig:
 
 def idea_20() -> "EntryAConfig":
     """IDEA_20.md: one bounce, second touch on, no RSI. Everything else as idea 18."""
-    return replace(EntryAConfig(), idea=20, scored_ideas=19, proven_bounces=1, rsi_below=None)
+    from .report import IDEAS_TESTED
+
+    # 5% split over the scored ideas, counting this one. At least 19; stricter if more were scored
+    # first (audit 07, problem 2), never easier.
+    scored = max(19, IDEAS_TESTED + 1)
+    return replace(EntryAConfig(), idea=20, scored_ideas=scored, proven_bounces=1, rsi_below=None)
 
 
 IDEAS = {18: EntryAConfig, 20: idea_20}
@@ -665,10 +670,12 @@ def _done(paths: Sequence[Path]) -> dict | None:
     return None
 
 
-def _record(path: Path, bars: Sequence[Bar], verdict: str, numbers: dict, text: str) -> str:
+def _record(path: Path, bars: Sequence[Bar], verdict: str, numbers: dict, text: str,
+            tree: str | None = None) -> str:
     return json.dumps({
         "run_at": datetime.now(UTC).isoformat(timespec="seconds"), "verdict": verdict,
-        "code": code_version(), "data_file": path.name, "data_sha256": sha256(path),
+        "code": code_version(), "code_tree": tree, "data_file": path.name,
+        "data_sha256": sha256(path),
         "rows_used": len(bars), "first_candle": bars[0].ts.isoformat(),
         "last_candle": bars[-1].ts.isoformat(), "numbers": numbers, "report": text},
         indent=2, default=str)
@@ -693,6 +700,8 @@ def count(path: Path, results: Path, tz: str, audited: bool, c: EntryAConfig) ->
         if not audited:
             raise DataError("real data needs an auditor's APPROVE first. "
                             "Add --audited only after one is recorded.")
+        if code_tree() is None:  # audit 07: otherwise the scored run could never match it
+            raise DataError("src/ has uncommitted changes (or isn't in git). Commit first.")
         _start(lock)
     r = backtest(bars, c, count_only=True)
     verdict = "ENOUGH FILLS, SCORED RUN ALLOWED" if r.fills >= c.min_trades \
@@ -704,11 +713,26 @@ def count(path: Path, results: Path, tz: str, audited: bool, c: EntryAConfig) ->
             f"| Not filled | {r.unfilled} |\n| Needed | {c.min_trades} |\n")
     numbers = {"alerts": len(r.alerts), "fills": r.fills, "unfilled": r.unfilled}
     if not fake:
-        record = _record(path, bars, verdict, numbers, text)
+        record = _record(path, bars, verdict, numbers, text, code_tree())
         lock.write_text(record)
         results.mkdir(parents=True, exist_ok=True)
         saved.write_text(record)
     return verdict, text
+
+
+def code_tree(root: Path | None = None) -> str | None:
+    """B15.1 (audit 07): the code that runs is the git tree of src/treeframe, with nothing under
+    src/ changed or added. None if that can't be shown. Committing results or SPEC doesn't change
+    it."""
+    root = root or Path(__file__).resolve().parents[2]
+    try:
+        tree = subprocess.run(["git", "rev-parse", "HEAD:src/treeframe"], cwd=root,
+                              capture_output=True, text=True, check=True).stdout.strip()
+        dirty = subprocess.run(["git", "status", "--porcelain", "--", "src"], cwd=root,
+                               capture_output=True, text=True, check=True).stdout.strip()
+    except (OSError, subprocess.CalledProcessError):
+        return None
+    return None if dirty or not tree else tree
 
 
 def run(path: Path, out: Path, results: Path, tz: str, audited: bool,
@@ -729,8 +753,11 @@ def run(path: Path, out: Path, results: Path, tz: str, audited: bool,
                           Path(f"{path}.{c.prefix}_count.json")))
             if gate is None or gate["numbers"].get("fills", 0) < c.min_trades:
                 raise DataError(f"idea {c.idea} needs a count of {c.min_trades}+ fills first")
-            if gate["code"] != code_version() or gate["code"].endswith("+changes"):
+            tree = code_tree()
+            if tree is None or gate.get("code_tree") != tree:
                 raise DataError("the code changed since the count, so it can't be scored (B15)")
+            if (gate.get("data_sha256"), gate.get("rows_used")) != (sha256(path), len(bars)):
+                raise DataError("the count used different data, so it can't be scored (B15)")
         _start(lock)
     result = backtest(bars, c)
     base = random_baseline(bars, result.trades, c)
@@ -742,7 +769,7 @@ def run(path: Path, out: Path, results: Path, tz: str, audited: bool,
     rows = [asdict(t) | {"side": t.side.name} for t in result.trades]
     pd.DataFrame(rows).to_csv(out / f"{c.prefix}_trades.csv", index=False)
     if not fake:
-        record = _record(path, bars, verdict, numbers, text)
+        record = _record(path, bars, verdict, numbers, text, code_tree())
         lock.write_text(record)
         results.mkdir(parents=True, exist_ok=True)
         saved.write_text(record)

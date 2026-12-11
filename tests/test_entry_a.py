@@ -601,7 +601,10 @@ def run_count(tmp_path, audited=True):
     return count(real_file(tmp_path), tmp_path / "res", "UTC", audited, idea_20())
 
 
-def test_count_runs_once_and_needs_an_audit(tmp_path):
+def test_count_runs_once_and_needs_an_audit(tmp_path, monkeypatch):
+    from treeframe import entry_a
+
+    monkeypatch.setattr(entry_a, "code_tree", lambda root=None: "TREE")
     with pytest.raises(DataError, match="APPROVE"):
         run_count(tmp_path, audited=False)
     assert not list(tmp_path.glob("*.idea20_count.json"))  # a refused run leaves no lock
@@ -620,27 +623,96 @@ def test_a_refused_scored_run_leaves_no_lock(tmp_path):
     assert not list(tmp_path.glob("*.entry_a_run.json"))
 
 
-def test_idea_20_scoring_needs_a_count_of_100(tmp_path):
-    from treeframe.entry_a import code_version, idea_20
+def test_idea_20_scoring_needs_a_count_of_100_from_the_same_code_and_data(tmp_path,
+                                                                          monkeypatch):
+    from treeframe import entry_a
+    from treeframe.entry_a import idea_20, sha256
 
+    monkeypatch.setattr(entry_a, "code_tree", lambda root=None: "TREE")
     path, res = real_file(tmp_path), tmp_path / "res"
+
+    def try_run():
+        return run(path, tmp_path / "r", res, "UTC", True, idea_20())
+
     with pytest.raises(DataError, match="count of 100"):
-        run(path, tmp_path / "r", res, "UTC", True, idea_20())
+        try_run()
     res.mkdir()
-    gate = {"verdict": "x", "report": "x", "numbers": {"fills": 99}, "code": code_version()}
-    (res / "idea20_count.json").write_text(json.dumps(gate))
-    with pytest.raises(DataError, match="count of 100"):
-        run(path, tmp_path / "r", res, "UTC", True, idea_20())
-    gate = {"verdict": "x", "report": "x", "numbers": {"fills": 120}, "code": "old"}
-    (res / "idea20_count.json").write_text(json.dumps(gate))
-    with pytest.raises(DataError, match="code changed"):
-        run(path, tmp_path / "r", res, "UTC", True, idea_20())
-    assert not list(tmp_path.glob("*.idea20_run.json"))
-    gate["code"] = code_version()
-    if not gate["code"].endswith("+changes"):  # only checkable with committed code
-        (res / "idea20_count.json").write_text(json.dumps(gate))
-        verdict, _ = run(path, tmp_path / "r", res, "UTC", True, idea_20())
-        assert verdict == "NOT ENOUGH TRADES"
+    good = {"verdict": "x", "report": "x", "numbers": {"fills": 120}, "code": "abc",
+            "code_tree": "TREE", "data_sha256": sha256(path), "rows_used": 30}
+    for change, error in (({"numbers": {"fills": 99}}, "count of 100"),
+                          ({"code_tree": "OTHER"}, "code changed"),
+                          ({"code_tree": None}, "code changed"),
+                          ({"data_sha256": "x"}, "different data"),
+                          ({"rows_used": 29}, "different data")):
+        (res / "idea20_count.json").write_text(json.dumps(good | change))
+        with pytest.raises(DataError, match=error):
+            try_run()
+        assert not list(tmp_path.glob("*.idea20_run.json"))
+    (res / "idea20_count.json").write_text(json.dumps(good))
+    verdict, _ = try_run()
+    assert verdict == "NOT ENOUGH TRADES"
+    assert json.loads((res / "idea20_result.json").read_text())["code_tree"] == "TREE"
+
+
+def test_count_refuses_to_start_with_changed_code(tmp_path, monkeypatch):
+    from treeframe import entry_a
+
+    monkeypatch.setattr(entry_a, "code_tree", lambda root=None: None)
+    with pytest.raises(DataError, match="uncommitted"):
+        run_count(tmp_path)
+    assert not list(tmp_path.glob("*.idea20_count.json"))
+
+
+def test_count_records_the_code_tree(tmp_path, monkeypatch):
+    from treeframe import entry_a
+
+    monkeypatch.setattr(entry_a, "code_tree", lambda root=None: "TREE")
+    run_count(tmp_path)
+    assert json.loads((tmp_path / "res" / "idea20_count.json").read_text())["code_tree"] == "TREE"
+
+
+def test_code_tree_ignores_commits_outside_src(tmp_path):
+    import subprocess
+
+    from treeframe.entry_a import code_tree
+
+    def git(*args):
+        subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@t", *args], cwd=tmp_path,
+                       check=True, capture_output=True)
+
+    (tmp_path / "src" / "treeframe").mkdir(parents=True)
+    (tmp_path / "src" / "treeframe" / "a.py").write_text("x = 1\n")
+    git("init", "-q")
+    git("add", "-A")
+    git("commit", "-qm", "code")
+    first = code_tree(tmp_path)
+    assert first
+    (tmp_path / "results.json").write_text("{}")  # the count's result and SPEC, committed
+    git("add", "-A")
+    git("commit", "-qm", "log the count")
+    assert code_tree(tmp_path) == first
+    (tmp_path / "src" / "treeframe" / "a.py").write_text("x = 2\n")
+    assert code_tree(tmp_path) is None  # uncommitted change under src/
+    git("add", "-A")
+    git("commit", "-qm", "change code")
+    assert code_tree(tmp_path) not in (None, first)
+    (tmp_path / "src" / "treeframe" / "new.py").write_text("")
+    assert code_tree(tmp_path) is None  # an added file counts too
+
+
+def test_the_bar_is_never_easier_than_5_percent_over_19(monkeypatch):
+    from treeframe import report
+    from treeframe.entry_a import idea_20
+
+    assert idea_20().scored_ideas == 19
+    monkeypatch.setattr(report, "IDEAS_TESTED", 19)  # idea 19 scored first
+    assert idea_20().p_limit == pytest.approx(0.05 / 20)
+
+
+def test_cli_refuses_a_count_for_idea_18(tmp_path, capsys):
+    cmd = ["entry-a", "--idea", "18", "--count-only", "--csv", str(real_file(tmp_path)),
+           "--results", str(tmp_path / "res"), "--audited"]
+    assert main(cmd) == 1 and "only for idea 20" in capsys.readouterr().err
 
 
 def test_idea_18_result_files_keep_their_names():

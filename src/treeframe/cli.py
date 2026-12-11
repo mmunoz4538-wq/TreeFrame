@@ -160,6 +160,8 @@ def cmd_entry_a(a) -> int:
     from .entry_a import IDEAS, count, run
 
     c = IDEAS[a.idea]()
+    if a.count_only and a.idea == 18:  # audit 07: idea 18 has no count gate
+        raise DataError("--count-only is only for idea 20")
     if a.count_only:
         verdict, text = count(Path(a.csv), Path(a.results), a.tz, a.audited, c)
     else:
