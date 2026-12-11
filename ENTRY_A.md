@@ -45,7 +45,10 @@ the failed-bounce reset (B5) and band touches only from 7:30 PM (B3).
 **Marco's decisions, December 10, 2026, 9:02 PM Pacific ("yes go ahead"), after audit 04:** B5 stays
 as written (a level qualifies from its third touch on, so later touches count too). The bounce-candle
 clarification is approved. The last fix (`80ca6ca`) is accepted without another recheck. One run
-on real data is approved.
+on real data is approved. Before that, he was shown the holdout lock date for `mes_2019.csv.gz`:
+July 20, 2026, never opened (8:59 PM Pacific).
+
+**Result:** not enough trades (0 alerts). See SPEC section 2c.
 
 | # | Rule |
 |---:|---|

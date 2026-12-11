@@ -60,6 +60,11 @@ Both versions run so we can see whether RSI and MACD add anything.
 [ENTRY_A.md](ENTRY_A.md), audits 02 to 04, approved by Marco. Databento MES, May 6, 2019 to July 17,
 2026 (holdout not opened). Result in `results/entry_a_result.json`.
 
+**Code that ran:** local commit `3b95821`, which also held unpushed Phase 2 email code that Entry A
+doesn't use. GitHub has the same Entry A code without Phase 2: `src/treeframe/entry_a.py` is
+identical (git blob `0322565`), and so are its tests and `ENTRY_A.md`. Data file SHA-256
+`eb0f2f4d...7b7`, 2,537,219 rows. Holdout lock date July 20, 2026, never opened.
+
 | Alerts | Filled trades | Verdict |
 |---:|---:|---|
 | 0 | 0 | Not enough trades. No rule is loosened |
@@ -69,7 +74,10 @@ sessions, 161 evenings had a level bounce once, 22 twice, and 9 had a third touc
 of those touches also had a pattern with RSI under 20 and shrinking volume. Each rule fires on its own:
 over the evening 5m candles there were 1,543 hammers, 3,521 haramis, 974 morning stars, 163 three
 white soldiers, 421 closes with RSI under 20, and 767 FVGs with a 12.5-point push. The rules are
-too strict together, as audit 03 warned. A looser version would be a new idea, tested on new rules.
+too strict together, as audit 03 warned. **No profit or loss was computed for any partial setup.**
+Audit 05 agreed: with only 22 evenings holding two bounces and at most 3 alerts each, no bug or
+reading of a rule could have reached 100 trades. A looser version is a new idea (20 or later, since 19
+is the flip), and its rules must say these counts were already seen.
 
 Dip buy (both data sets were also used by the research it came from):
 
@@ -205,10 +213,11 @@ target. Timeouts make the true figure higher.
 
 - The last 20% of sessions is the **holdout**. Its start date is saved on the first run, and every
   time it is opened gets recorded.
-- **Baseline:** random entries with the same side, half-hour of day, bracket and costs, 500 times.
+- **Baseline:** random entries with the same side, half-hour of day, bracket and costs, 500 times
+  (5,000 for Entry A).
 - Verdict is "promising" only with 100+ trades, an average-profit 95% CI above $0, **and** less than
   0.28% odds of random matching it (5% split over the 18 ideas tested so far). Each new idea raises the
-  bar. Otherwise the report says there is no edge.
+  bar: the next one needs 0.26% (5% ÷ 19). Otherwise the report says there is no edge.
 - **Count of ideas:** V1 x3, V2 x2, V1 15/40 x3, V1 30/60 x3, V1 early exit x3, dip buy x2, foreign
   dip x1, Entry A x1 = **18**. A separate review also estimated 150 V1 entry filters and 27 exits. The 59-point
   dip stop is one of those 27, so it was picked from the same data. The research report behind the
