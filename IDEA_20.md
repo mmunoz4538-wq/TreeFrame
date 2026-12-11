@@ -62,6 +62,9 @@ second touch on. The failed-bounce reset and the bounce-candle clarification sta
   `da6d258af124b9ae98cca407f1db14db79a01a90` (commit `7995516`, approved by recheck 07). Its record
   must show that tree.
 
+**Marco's yes, December 10, 2026, 10:06 PM Pacific:** to "same code" meaning the same
+`src/treeframe` contents, to the order rule, and to running idea 20's count once on `mes_2019.csv.gz`.
+
 ## B16 (builder, before code): limits in the count
 
 Rule 18's limits depend on when a trade ends (one trade at a time, then a 10-minute cooldown), but
