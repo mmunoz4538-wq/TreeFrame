@@ -71,9 +71,13 @@ trade hits stop or target. 11 contracts would lose $302.17. A gap past the stop 
 
 ### Random comparison (B1 for idea 21)
 
-- For each real alert, one random order per run: a buy limit at the low of a random 5m candle that
-  closes in the same half-hour as the real alert, on any eligible evening (not a roll evening, before
-  the holdout), anywhere in the 6:00 PM to 2:59 AM window.
+- **Changed after audit 09 (response 2), before any result, with Marco's yes (December 11, 2026,
+  about 8:05 PM Pacific):** for each **filled** real trade, one random trade per run: a buy limit at
+  the low of a random 5m candle that closes in the same half-hour as the real trade's **fill**, on
+  any eligible evening (not a roll evening, before the holdout), anywhere in the 6:00 PM to 2:59 AM
+  window. Was: one per real alert, matched on the alert's half-hour. Reason: with unfilled alerts,
+  random runs averaged more trades than the real result, so luck passed the bar too often, and real
+  orders wait for a pullback, so they fill later than their alert.
 - Same 1-minute delay, same fill rule, same cancel rules as rule 10 (cancelled when a 5m candle closes
   below the limit price, and at 2:59 AM), same stop, target, time exit, size and costs.
 - If it doesn't fill, draw again, up to 50 times. **5,000 runs.** Odds = (1 + runs whose average is at
@@ -103,3 +107,5 @@ trade hits stop or target. 11 contracts would lose $302.17. A gap past the stop 
 | C7 | **16b in the count:** the count doesn't know when a trade closed, so it uses the end of the held slot (see the count gate) as the close time |
 | C8 | **A touch on the order's own level while it rests** doesn't start a new bounce. The fill decides. After a fill, the level takes no touches until its trade has closed |
 | C9 | **Zone life:** as in V1, 276 5m candles, about one trading day |
+| C10 | **VWAP reset (audit 09, response 2):** any 5m candle closing below VWAP resets it, including while its bounce is being watched or while it waits out a cooldown (rule 10's reading). A VWAP level with an open trade isn't reset |
+| C11 | **SPEC section 1** (the 6:30 to 11:30 PM alert window, the 4-hour hold) doesn't apply to idea 21. Its own window, exits and limits above do |
