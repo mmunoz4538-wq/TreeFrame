@@ -88,7 +88,9 @@ and the number 20 isn't reused. No diagnostics were run after it, so nothing new
 
 **Idea 21 (buy limit at a retested support line, a V1 zone or session VWAP):** rules in
 [IDEA_21.md](IDEA_21.md), written after Marco's corrections of December 11 and labeled as Entry A's
-third version, close to V1's levels. Code written and tested on made-up prices only. **Not run.** It
+third version, close to V1's levels. Audit 09 (response 2) rejected the random comparison as too easy
+to pass by luck; before any result, Marco approved one random trade per fill, matched on the fill's
+half-hour. Code written and tested on made-up prices only. **Not run.** It
 waits for a new auditor, then a count-only gate runs once.
 
 Dip buy (both data sets were also used by the research it came from):

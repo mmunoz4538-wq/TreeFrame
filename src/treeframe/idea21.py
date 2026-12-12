@@ -515,9 +515,11 @@ def random_baseline(bars: Sequence[Bar], result: Result, c: Idea21Config,
             if day in skip or not first <= b5.ts or not first <= now <= last:
                 continue
             groups[bucket(now)].append(RandomOrder(i + 1, now, b5.low, bar.contract, day))
-    for a in result.alerts:
-        if not groups.get(bucket(a.at)):
-            raise DataError(f"no random candles in the half-hour of alert {a.id}")
+    # B1 (changed after audit 09): one random trade per FILLED real trade, matched on the
+    # half-hour of that trade's fill.
+    for t in result.trades:
+        if not groups.get(bucket(t.entry_ts)):
+            raise DataError(f"no random candles in the half-hour of trade {t.alert_id}'s fill")
     cache: dict[int, tuple] = {}
 
     def sim(r: RandomOrder):
@@ -530,10 +532,10 @@ def random_baseline(bars: Sequence[Bar], result: Result, c: Idea21Config,
     avgs, tries, fills, waits, hours = [], 0, 0, [], Counter()
     for _ in range(c.runs):
         pnl = []
-        for a in result.alerts:
+        for real_trade in result.trades:
             for _attempt in range(50):
                 tries += 1
-                trade, wait = sim(rng.choice(groups[bucket(a.at)]))
+                trade, wait = sim(rng.choice(groups[bucket(real_trade.entry_ts)]))
                 if trade is not None:
                     fills += 1
                     pnl.append(trade.net_usd)
@@ -545,7 +547,8 @@ def random_baseline(bars: Sequence[Bar], result: Result, c: Idea21Config,
     if not avgs:
         return None, {}
     p = (1 + sum(x >= real for x in avgs)) / (len(avgs) + 1)
-    diag = {"random_wait_median": float(pd.Series(waits).median()) if waits else None,
+    diag = {"random_trades_per_run": fills / len(avgs),
+            "random_wait_median": float(pd.Series(waits).median()) if waits else None,
             "random_fill_hours": dict(sorted(hours.items()))}
     return Baseline(len(avgs), sum(avgs) / len(avgs), p, fills / tries), diag
 

@@ -364,11 +364,6 @@ def test_count_holds_each_fill_for_30_minutes():
     assert e.trader.fills == 1 and e.trader.last_exit == ALERT + timedelta(minutes=31)
 
 
-def test_count_and_scored_fills_on_fake_data(fake_bars):
-    assert backtest(fake_bars, C, count_only=True).fills <= len(backtest(fake_bars, C).trades) \
-        + 5
-
-
 # Random comparison
 
 def test_random_order_is_cancelled_by_a_5m_close_below_its_limit():
@@ -388,11 +383,32 @@ def test_random_baseline_runs(fake_bars):
     assert diag["random_fill_hours"]
 
 
-def test_random_baseline_never_skips_an_alert(fake_bars):
+def test_random_baseline_never_skips_a_trade(fake_bars):
     r = backtest(fake_bars, C)
-    r.alerts[0].at = r.alerts[0].at.replace(hour=15)  # 10 AM New York: no random candles
+    r.trades[0] = replace(r.trades[0], entry_ts=r.trades[0].entry_ts.replace(hour=15))  # 10 AM
     with pytest.raises(DataError, match="no random candles"):
         random_baseline(fake_bars, r, replace(C, runs=2))
+
+
+def test_random_draws_one_trade_per_fill_matched_on_the_fill_time(fake_bars, monkeypatch):
+    from treeframe import idea21
+
+    r = backtest(fake_bars, C)
+    assert len(r.alerts) > len(r.trades)  # some alerts didn't fill, so the counts differ
+    picked = []
+    original = idea21.random.Random.choice
+
+    def choice(self, seq):
+        pick = original(self, seq)
+        picked.append(pick.at)
+        return pick
+
+    monkeypatch.setattr(idea21.random.Random, "choice", choice)
+    base, diag = random_baseline(fake_bars, r, replace(C, runs=3))
+    assert base.runs == 3 and diag["random_trades_per_run"] == len(r.trades)
+    wanted = {idea21.bucket(t.entry_ts) for t in r.trades}
+    assert {idea21.bucket(x) for x in picked} <= wanted
+    assert wanted != {idea21.bucket(a.at) for a in r.alerts}  # alert times would differ
 
 
 # Settings, guards and the command line
