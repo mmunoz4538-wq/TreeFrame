@@ -72,7 +72,8 @@ trade hits stop or target. 11 contracts would lose $302.17. A gap past the stop 
 ### Random comparison (B1 for idea 21)
 
 - **Changed after audit 09 (response 2), before any result, with Marco's yes (December 11, 2026,
-  about 8:05 PM Pacific):** for each **filled** real trade, one random trade per run: a buy limit at
+  about 7:35 PM Pacific, on a question card in the builder chat, before rules commit `3c7bfee`
+  at 7:37 PM; the time was first written wrongly as 8:05 PM and corrected after the 09 recheck):** for each **filled** real trade, one random trade per run: a buy limit at
   the low of a random 5m candle that closes in the same half-hour as the real trade's **fill**, on
   any eligible evening (not a roll evening, before the holdout), anywhere in the 6:00 PM to 2:59 AM
   window. Was: one per real alert, matched on the alert's half-hour. Reason: with unfilled alerts,
