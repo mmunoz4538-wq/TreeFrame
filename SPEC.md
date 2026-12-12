@@ -86,6 +86,11 @@ profit or loss was computed. Audits 06, 07 and the 07 recheck approved it; it ra
 code tree `da6d258`. Result in `results/idea20_count.json`. Idea 20 ends here; no rule is loosened,
 and the number 20 isn't reused. No diagnostics were run after it, so nothing new was seen.
 
+**Idea 21 (buy limit at a retested support line, a V1 zone or session VWAP):** rules in
+[IDEA_21.md](IDEA_21.md), written after Marco's corrections of December 11 and labeled as Entry A's
+third version, close to V1's levels. Code written and tested on made-up prices only. **Not run.** It
+waits for a new auditor, then a count-only gate runs once.
+
 Dip buy (both data sets were also used by the research it came from):
 
 | Dip buy | Period | Trades | Win rate | Avg per trade | Verdict |
@@ -250,6 +255,7 @@ src/treeframe/
   strategy_v2.py V2 rules (section 2b)
   strategy_dip.py dip buy rules (section 2e)
   entry_a.py     Entry A, ideas 18 (ENTRY_A.md) and 20 (IDEA_20.md)
+  idea21.py      idea 21 (IDEA_21.md)
   market_calendar.py  holidays and half days
   foreign.py     foreign index test (section 2f)
   risk.py        the limits in section 1
