@@ -95,6 +95,10 @@ trade hits stop or target. 11 contracts would lose $302.17. A gap past the stop 
   starting 30+ minutes after the fill, then the 10-minute cooldown.
 - Between the count and the scored run, nothing under `src/` changes and no other idea is scored.
 
+**Marco's yes, December 12, 2026, 8:46 PM Pacific:** he confirmed the 7:35 PM yes to the random
+comparison change, and approved running idea 21's count once on `mes_2019.csv.gz`, after the 09
+recheck approved the code (tree `def4fe2`).
+
 ## Builder rules (added before code, for the code auditor)
 
 | # | Rule |
