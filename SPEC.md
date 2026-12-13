@@ -91,8 +91,11 @@ and the number 20 isn't reused. No diagnostics were run after it, so nothing new
 third version, close to V1's levels. Audit 09 (response 2) rejected the random comparison as too easy
 to pass by luck; before any result, Marco approved one random trade per fill, matched on the fill's
 half-hour (about 7:35 PM Pacific). SPEC section 1's alert window and hold don't apply to idea 21 (its
-rule C11). Code written and tested on made-up prices only. **Not run.** It
-waits for a new auditor, then a count-only gate runs once.
+rule C11). Audits 08, 09 and the 09 recheck approved the rules and code (tree `def4fe2`).
+**Count gate: ENOUGH FILLS (December 12, 2026, one run).** Same data as ideas 18 and 20, holdout not
+opened: **567 alerts, 326 filled, 241 not filled.** No exit, profit or loss was computed. Result in
+`results/idea21_count.json`. **The scored run is allowed but hasn't run**; it needs Marco's yes and
+the same code and data.
 
 Dip buy (both data sets were also used by the research it came from):
 
@@ -239,8 +242,8 @@ target. Timeouts make the true figure higher.
   dip buy tried **100+** more combinations. Counting those, the 0.28% bar is too easy for any idea
   taken from that report.
 - Entry A's data, 2019 to July 2026, is not fully unseen: V1, V2 and the dip buy used those years.
-- **Count-only runs** (no profit or loss seen, so they don't raise the bar): **1** (idea 20, not
-  enough trades). Listed so a search through variants stays visible.
+- **Count-only runs** (no profit or loss seen, so they don't raise the bar): **2** (idea 20, not
+  enough trades; idea 21, enough fills). Listed so a search through variants stays visible.
 - **Risk limit:** at most $300 a trade, costs included. V1's 10 contracts break this (about $325 when
   stopped). One contract with a 59-point stop loses $297.47.
 
