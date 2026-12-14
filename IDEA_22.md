@@ -1,6 +1,7 @@
 # Idea 22: buy limit at a retested support zone (no VWAP, no RSI). Rules, version 1
 
-**Written before any idea 22 code. Not tested. Nothing has passed.** Builder's rules from the project's
+**Result: FAIL (December 13, 2026). -$50.84 a trade over 209 trades, worse than random entries.
+Idea 22 ends.** Rules written before any idea 22 code. Nothing has passed. Builder's rules from the project's
 `IDEA_22_PROPOSAL.md`, written out in full after audit 10 (`claude/audits/10-idea-22-rules-response.md`).
 
 ## Marco's decisions (exact)

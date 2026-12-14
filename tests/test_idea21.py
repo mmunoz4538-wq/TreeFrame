@@ -481,8 +481,10 @@ def test_cli_runs_idea_21_on_fake_data(tmp_path, capsys):
     assert "Idea 21 count gate" in capsys.readouterr().out
 
 
-def test_after_idea_21_the_next_bar_is_stricter():
-    assert idea_21().p_limit == pytest.approx(0.05 / 20)
+def test_after_ideas_21_and_22_the_next_bar_is_stricter():
+    from treeframe.idea21 import idea_22
+
+    assert idea_21().p_limit == idea_22().p_limit == pytest.approx(0.05 / 21)
 
 
 # Idea 22 (IDEA_22.md): zones only

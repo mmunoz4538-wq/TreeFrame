@@ -54,7 +54,7 @@ Both versions run so we can see whether RSI and MACD add anything.
 
 ## 2c. Results log (holdout unopened)
 
-**Status: nothing has passed.** V1, V2, the dip buy, Entry A (ideas 18, 20, 21) are all retired.
+**Status: nothing has passed.** V1, V2, the dip buy, Entry A (ideas 18, 20, 21, 22) are all retired.
 
 **Entry A (idea 18): NOT ENOUGH TRADES (December 10, 2026, one run).** Rules in
 [ENTRY_A.md](ENTRY_A.md), audits 02 to 04, approved by Marco. Databento MES, May 6, 2019 to July 17,
@@ -129,8 +129,27 @@ ahead (December 13, 2026, about 10:21 PM Pacific). Weak evidence whatever it sho
 haven't been looked at by level and won't be. Audit 11 approved the code (tree `c925b70`).
 **Count gate: ENOUGH FILLS (December 13, 2026, one run, Marco: "lets do it just to see").** Same data,
 holdout not opened: **373 alerts, 197 filled, 176 not filled.** No exit, profit or loss was computed.
-Result in `results/idea22_count.json`. **The scored run is allowed but hasn't run**; it needs Marco's yes
-and the same code and data.
+Result in `results/idea22_count.json`.
+
+**Scored run: FAIL (December 13, 2026, one run, Marco's yes at 10:56 PM Pacific).** Same code tree
+`c925b70` and data as the count. Result in `results/idea22_result.json`.
+
+| | Idea 22 |
+|---|---:|
+| Alerts / filled trades | 385 / 209 |
+| Win rate | 34.0% |
+| Average per trade, after fees and slippage | **-$50.84** |
+| 95% range | -$93.48 to -$7.75 |
+| Total | -$10,624.80 |
+| Average without the best trade | -$54.03 |
+| Random entries, same half-hours | -$35.59 a trade; odds random does as well 0.88 (needed under 0.0025) |
+| Outcomes | 124 stops, 26 targets, 59 time exits |
+| Worst trade | -$499.70 (3 trades lost more than $300) |
+
+By year, only 2020 (+$47.49, 49 trades) and 2021 (+$27.22, 13) were positive; 2025 and 2026 were the
+worst (-$76.42 and -$125.45). **Like idea 21, it lost more than random entries at the same times.**
+Real orders waited a median 44 minutes to fill, random ones 6. **Idea 22 ends here.** No rule is
+loosened. Idea 21's trades were never split by level.
 
 Dip buy (both data sets were also used by the research it came from):
 
@@ -269,10 +288,10 @@ target. Timeouts make the true figure higher.
 - **Baseline:** random entries with the same side, half-hour of day, bracket and costs, 500 times
   (5,000 for Entry A).
 - Verdict is "promising" only with 100+ trades, an average-profit 95% CI above $0, **and** less than
-  0.26% odds of random matching it (5% split over the 19 ideas tested so far). Each new idea raises the
-  bar: the next one needs 0.25% (5% ÷ 20). Otherwise the report says there is no edge.
+  0.25% odds of random matching it (5% split over the 20 ideas tested so far). Each new idea raises the
+  bar: the next one needs 0.24% (5% ÷ 21). Otherwise the report says there is no edge.
 - **Count of ideas:** V1 x3, V2 x2, V1 15/40 x3, V1 30/60 x3, V1 early exit x3, dip buy x2, foreign
-  dip x1, Entry A x1, idea 21 x1 = **19**. A separate review also estimated 150 V1 entry filters and 27 exits. The 59-point
+  dip x1, Entry A x1, idea 21 x1, idea 22 x1 = **20**. A separate review also estimated 150 V1 entry filters and 27 exits. The 59-point
   dip stop is one of those 27, so it was picked from the same data. The research report behind the
   dip buy tried **100+** more combinations. Counting those, the 0.28% bar is too easy for any idea
   taken from that report.
