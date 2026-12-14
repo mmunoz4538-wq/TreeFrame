@@ -126,8 +126,11 @@ Marco's trade log next.
 **Idea 22 (idea 21 with zones only, no VWAP):** rules in [IDEA_22.md](IDEA_22.md). Chosen about 5
 minutes after idea 21 failed; audit 10 and the builder advised not running it, and Marco chose to go
 ahead (December 13, 2026, about 10:21 PM Pacific). Weak evidence whatever it shows. Idea 21's trades
-haven't been looked at by level and won't be. Code written and tested on made-up prices only.
-**Not run.**
+haven't been looked at by level and won't be. Audit 11 approved the code (tree `c925b70`).
+**Count gate: ENOUGH FILLS (December 13, 2026, one run, Marco: "lets do it just to see").** Same data,
+holdout not opened: **373 alerts, 197 filled, 176 not filled.** No exit, profit or loss was computed.
+Result in `results/idea22_count.json`. **The scored run is allowed but hasn't run**; it needs Marco's yes
+and the same code and data.
 
 Dip buy (both data sets were also used by the research it came from):
 
@@ -274,8 +277,8 @@ target. Timeouts make the true figure higher.
   dip buy tried **100+** more combinations. Counting those, the 0.28% bar is too easy for any idea
   taken from that report.
 - Entry A's data, 2019 to July 2026, is not fully unseen: V1, V2 and the dip buy used those years.
-- **Count-only runs** (no profit or loss seen, so they don't raise the bar): **2** (idea 20, not
-  enough trades; idea 21, enough fills). Listed so a search through variants stays visible.
+- **Count-only runs** (no profit or loss seen, so they don't raise the bar): **3** (idea 20, not
+  enough trades; ideas 21 and 22, enough fills). Listed so a search through variants stays visible.
 - **Risk limit:** at most $300 a trade, costs included. V1's 10 contracts break this (about $325 when
   stopped). One contract with a 59-point stop loses $297.47.
 
