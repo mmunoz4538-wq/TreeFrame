@@ -159,10 +159,10 @@ def cmd_foreign(a) -> None:
 def cmd_entry_a(a) -> int:
     from .entry_a import IDEAS, count, run
 
-    if a.idea == 21:
+    if a.idea in (21, 22):
         from . import idea21
 
-        c21 = idea21.idea_21()
+        c21 = idea21.idea_21() if a.idea == 21 else idea21.idea_22()
         if a.count_only:
             verdict, text = idea21.count(Path(a.csv), Path(a.results), a.tz, a.audited, c21)
         else:
@@ -172,7 +172,7 @@ def cmd_entry_a(a) -> int:
         return 0
     c = IDEAS[a.idea]()
     if a.count_only and a.idea == 18:  # audit 07: idea 18 has no count gate
-        raise DataError("--count-only is only for ideas 20 and 21")
+        raise DataError("--count-only is only for ideas 20 to 22")
     if a.count_only:
         verdict, text = count(Path(a.csv), Path(a.results), a.tz, a.audited, c)
     else:
@@ -223,10 +223,10 @@ def main(argv: list[str] | None = None) -> int:
     e.add_argument("--results", default="results")
     e.add_argument("--audited", action="store_true",
                    help="only after an auditor's APPROVE is recorded")
-    e.add_argument("--idea", type=int, choices=[18, 20, 21], default=18,
-                   help="18: ENTRY_A.md, 20: IDEA_20.md, 21: IDEA_21.md")
+    e.add_argument("--idea", type=int, choices=[18, 20, 21, 22], default=18,
+                   help="18: ENTRY_A.md, 20: IDEA_20.md, 21: IDEA_21.md, 22: IDEA_22.md")
     e.add_argument("--count-only", action="store_true",
-                   help="count alerts and fills only (the gate for ideas 20 and 21)")
+                   help="count alerts and fills only (the gate for ideas 20 to 22)")
     e.set_defaults(fn=cmd_entry_a)
 
     a = p.parse_args(argv)

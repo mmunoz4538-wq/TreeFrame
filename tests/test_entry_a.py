@@ -716,7 +716,7 @@ def test_the_bar_is_never_easier_than_5_percent_over_19(monkeypatch):
 def test_cli_refuses_a_count_for_idea_18(tmp_path, capsys):
     cmd = ["entry-a", "--idea", "18", "--count-only", "--csv", str(real_file(tmp_path)),
            "--results", str(tmp_path / "res"), "--audited"]
-    assert main(cmd) == 1 and "only for ideas 20 and 21" in capsys.readouterr().err
+    assert main(cmd) == 1 and "only for ideas 20 to 22" in capsys.readouterr().err
 
 
 def test_idea_18_result_files_keep_their_names():

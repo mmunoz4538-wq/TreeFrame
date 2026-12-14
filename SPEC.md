@@ -123,6 +123,12 @@ logged trades only *if idea 21 stopped at the count*, which it didn't, so that r
 apply (corrected after audit 10; this line first misquoted it). Builder and auditors still recommend
 Marco's trade log next.
 
+**Idea 22 (idea 21 with zones only, no VWAP):** rules in [IDEA_22.md](IDEA_22.md). Chosen about 5
+minutes after idea 21 failed; audit 10 and the builder advised not running it, and Marco chose to go
+ahead (December 13, 2026, about 10:21 PM Pacific). Weak evidence whatever it shows. Idea 21's trades
+haven't been looked at by level and won't be. Code written and tested on made-up prices only.
+**Not run.**
+
 Dip buy (both data sets were also used by the research it came from):
 
 | Dip buy | Period | Trades | Win rate | Avg per trade | Verdict |
@@ -287,7 +293,7 @@ src/treeframe/
   strategy_v2.py V2 rules (section 2b)
   strategy_dip.py dip buy rules (section 2e)
   entry_a.py     Entry A, ideas 18 (ENTRY_A.md) and 20 (IDEA_20.md)
-  idea21.py      idea 21 (IDEA_21.md)
+  idea21.py      ideas 21 (IDEA_21.md) and 22 (IDEA_22.md)
   market_calendar.py  holidays and half days
   foreign.py     foreign index test (section 2f)
   risk.py        the limits in section 1

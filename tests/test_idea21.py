@@ -483,3 +483,94 @@ def test_cli_runs_idea_21_on_fake_data(tmp_path, capsys):
 
 def test_after_idea_21_the_next_bar_is_stricter():
     assert idea_21().p_limit == pytest.approx(0.05 / 20)
+
+
+# Idea 22 (IDEA_22.md): zones only
+
+def test_idea_22_settings(monkeypatch):
+    from treeframe import report
+    from treeframe.idea21 import idea_22
+
+    monkeypatch.setattr(report, "IDEAS_TESTED", 19)
+    c = idea_22()
+    assert (c.idea, c.use_vwap, c.seed, c.prefix) == (22, False, 22, "idea22")
+    assert c.p_limit == pytest.approx(0.05 / 20)
+    monkeypatch.setattr(report, "IDEAS_TESTED", 20)  # another idea scored first: stricter
+    assert idea_22().p_limit == pytest.approx(0.05 / 21)
+    assert (c.stop_pts, c.target_pts, c.contracts, c.bounce_pts) == (5, 12.5, 10, 12.5)
+    assert c.runs == 5000
+    assert c.net(5000, 4995 - 0.25) == -274.70 and c.net(5000, 5012.5) == 612.80
+
+
+def test_idea_22_never_makes_a_vwap_level(fake_bars, monkeypatch):
+    from treeframe import idea21
+
+    seen = []
+    original = idea21.Engine._on_5m
+
+    def watch(self, b, now):
+        original(self, b, now)
+        seen.append(VWAP in self.levels or self.vwap_value is not None)
+
+    monkeypatch.setattr(idea21.Engine, "_on_5m", watch)
+    r = backtest(fake_bars, idea21.idea_22())
+    assert r.alerts and not any(seen)
+    assert all(a.level != VWAP for a in r.alerts)
+    assert all(t.reason.startswith("idea 22: zone") for t in r.trades)
+    assert all(a.id.endswith("-22") for a in r.alerts)
+
+
+def test_idea_22_matches_idea_21_where_vwap_plays_no_part():
+    from treeframe.idea21 import idea_22
+
+    # Dips that close below VWAP, so idea 21 never touches VWAP either.
+    spec = list(ZONE_SCENE[:6]) + [(5000.25, 5000.75, 4999.5, 5000.5, 300),
+                                   (4998.5, 4999, 4997, 4998.5, 300),
+                                   (4998.5, 5010, 4998.25, 5009.75, 300)] + rest(5009.75, 30)
+    tail = flat(5009.75, 1) + [(5009.75, 5009.75, 4998.75, 5001)] + flat(5003, 40)
+    r21 = backtest(evening(spec, tail=tail), C)
+    r22 = backtest(evening(spec, tail=tail), idea_22())
+    assert [(a.at, a.level, a.limit) for a in r21.alerts] == \
+        [(a.at, a.level, a.limit) for a in r22.alerts] and len(r22.alerts) == 1
+    assert [(t.entry, t.exit, t.net_usd) for t in r21.trades] == \
+        [(t.entry, t.exit, t.net_usd) for t in r22.trades] and len(r22.trades) == 1
+
+
+def test_idea_22_zone_order_never_moves():
+    from treeframe.idea21 import idea_22
+
+    e = Engine(idea_22(), set())
+    for b in evening(tail=flat(5013, 40)):
+        e.on_bar(b)
+    assert e.trader.order.limit == ZONE_TOP and e.trader.order.active_from == ALERT + MINUTE
+
+
+def test_idea_22_guards_and_files(tmp_path, monkeypatch):
+    from treeframe import idea21
+    from treeframe.idea21 import idea_22
+
+    c = idea_22()
+    path = write_real(tmp_path)
+    with pytest.raises(DataError, match="APPROVE"):
+        count(path, tmp_path / "res", "UTC", False, c)
+    monkeypatch.setattr(idea21, "code_tree", lambda root=None: "TREE")
+    verdict, text = count(path, tmp_path / "res", "UTC", True, c)
+    assert "Idea 22 count gate" in text and (tmp_path / "res" / "idea22_count.json").exists()
+    assert list(tmp_path.glob("*.idea22_count.json")) and not list(tmp_path.glob("*.idea21_*"))
+    with pytest.raises(DataError, match="idea 22 needs a count of 100"):
+        run(path, tmp_path / "r", tmp_path / "res", "UTC", True, c)
+
+
+def test_cli_runs_idea_22_on_fake_data(tmp_path, capsys):
+    assert main(["entry-a", "--idea", "22", "--count-only", "--results", str(tmp_path)]) == 0
+    assert "Idea 22 count gate" in capsys.readouterr().out
+
+
+def test_idea_22_random_comparison_uses_seed_22(fake_bars):
+    from treeframe.idea21 import idea_22
+
+    c = replace(idea_22(), runs=20)
+    r = backtest(fake_bars, c)
+    default = random_baseline(fake_bars, r, c)[0]
+    assert default == random_baseline(fake_bars, r, c, seed=22)[0]
+    assert default != random_baseline(fake_bars, r, c, seed=21)[0]

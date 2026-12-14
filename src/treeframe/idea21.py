@@ -1,4 +1,6 @@
-"""Idea 21 (IDEA_21.md): buy limit at a support line (a V1 zone or session VWAP) after one bounce.
+"""Ideas 21 (IDEA_21.md) and 22 (IDEA_22.md): buy limit at a support line after one bounce.
+
+Idea 21 uses V1 zones and session VWAP; idea 22 uses zones only.
 
 Signals use closed 5m candles; the order and exits use 1m candles. Rule numbers in comments match
 IDEA_21.md. Alerts only: nothing here places an order.
@@ -63,6 +65,8 @@ class Idea21Config:
     min_trades: int = 100
     idea: int = 21
     scored_ideas: int = 19
+    use_vwap: bool = True  # idea 22: False, no VWAP level of any kind
+    seed: int = 21  # random comparison
 
     @property
     def slip(self) -> float:
@@ -74,7 +78,7 @@ class Idea21Config:
 
     @property
     def prefix(self) -> str:
-        return "idea21"
+        return f"idea{self.idea}"
 
     def net(self, entry: float, exit_price: float) -> float:
         usd = (exit_price - entry) * self.point_value * self.contracts
@@ -86,6 +90,13 @@ def idea_21() -> Idea21Config:
 
     # 5% split over the scored ideas, counting this one: at least 19, never easier.
     return Idea21Config(scored_ideas=max(19, IDEAS_TESTED + 1))
+
+
+def idea_22() -> Idea21Config:
+    """IDEA_22.md: idea 21 with no VWAP level. The bar is at least 5% / 20, never easier."""
+    from .report import IDEAS_TESTED
+
+    return Idea21Config(idea=22, scored_ideas=max(20, IDEAS_TESTED + 1), use_vwap=False, seed=22)
 
 
 def window(session: date, c: Idea21Config) -> tuple[datetime, datetime]:
@@ -260,7 +271,7 @@ class Trader:
         self.pos, self.last_exit = None, ts
         self.events.append(("closed", o.level, ts))
         return Trade(o.id, Side.LONG, o.session, o.at, p.entry_ts, p.entry, ts, price, outcome,
-                     ambiguous, self.c.net(p.entry, price), f"idea 21: {_name(o.level)}")
+                     ambiguous, self.c.net(p.entry, price), f"idea {self.c.idea}: {_name(o.level)}")
 
 
 def _name(level) -> str:
@@ -331,7 +342,7 @@ class Engine:
             self.zones.update(b)
             return
 
-        self.vwap_value = v = self.vwap.update(b)
+        self.vwap_value = v = self.vwap.update(b) if c.use_vwap else None  # idea 22: no VWAP
         before = {self._zkey(z, born): z for z, born in self.zones._zones}  # confirmed earlier
         proven_now = self._bounces(b)
         self._deaths(b, v, before)
@@ -440,7 +451,7 @@ class Engine:
         price = limit_price(self.vwap_value, c.tick) if key == VWAP else key[1]
         day = session_date(now)
         self.count[day] += 1
-        order = Order(f"{now:%Y%m%dT%H%MZ}-21", key, now, price,
+        order = Order(f"{now:%Y%m%dT%H%MZ}-{c.idea}", key, now, price,
                       now + timedelta(minutes=c.delay_min), self.contract, day)
         self.trader.submit(order)
         self.levels[key].busy = True
@@ -500,7 +511,7 @@ def simulate_random(bars: Sequence[Bar], closes: dict[int, list[float]], r: Rand
 
 
 def random_baseline(bars: Sequence[Bar], result: Result, c: Idea21Config,
-                    seed: int = 21) -> tuple[Baseline | None, dict]:
+                    seed: int | None = None) -> tuple[Baseline | None, dict]:
     if not result.alerts or not result.trades:
         return None, {}
     skip, agg = roll_sessions(bars), Aggregator(5)
@@ -527,7 +538,7 @@ def random_baseline(bars: Sequence[Bar], result: Result, c: Idea21Config,
             cache[id(r)] = simulate_random(bars, closes, r, c)
         return cache[id(r)]
 
-    rng = random.Random(seed)
+    rng = random.Random(c.seed if seed is None else seed)
     real = sum(t.net_usd for t in result.trades) / len(result.trades)
     avgs, tries, fills, waits, hours = [], 0, 0, [], Counter()
     for _ in range(c.runs):
@@ -558,7 +569,7 @@ def random_baseline(bars: Sequence[Bar], result: Result, c: Idea21Config,
 def count(path: Path, results: Path, tz: str, audited: bool, c: Idea21Config) -> tuple[str, str]:
     """B15: alerts and fills only, once. Nothing after a fill is computed."""
     bars, fake = load_before_holdout(path, tz)
-    saved, lock = results / "idea21_count.json", Path(f"{path}.idea21_count.json")
+    saved, lock = results / f"{c.prefix}_count.json", Path(f"{path}.{c.prefix}_count.json")
     if not fake:
         if d := _done((saved, lock)):
             return d["verdict"], "This count has already run. Saved result:\n\n" + d["report"]
@@ -572,7 +583,7 @@ def count(path: Path, results: Path, tz: str, audited: bool, c: Idea21Config) ->
     verdict = ("ENOUGH FILLS, SCORED RUN ALLOWED" if r.fills >= c.min_trades
                else "NOT ENOUGH TRADES (count only)")
     label = f"{'FAKE' if fake else 'real MES'}, {bars[0].ts:%Y-%m-%d} to {bars[-1].ts:%Y-%m-%d}"
-    text = (f"# Idea 21 count gate: {verdict}\n\nData: {label}. Holdout not opened. "
+    text = (f"# Idea {c.idea} count gate: {verdict}\n\nData: {label}. Holdout not opened. "
             "No exit, profit or loss was computed.\n\n| | |\n|---|---:|\n"
             f"| Alerts | {len(r.alerts)} |\n| Filled | {r.fills} |\n"
             f"| Not filled | {r.unfilled} |\n| Needed | {c.min_trades} |\n")
@@ -588,16 +599,16 @@ def count(path: Path, results: Path, tz: str, audited: bool, c: Idea21Config) ->
 def run(path: Path, out: Path, results: Path, tz: str, audited: bool,
         c: Idea21Config) -> tuple[str, str]:
     bars, fake = load_before_holdout(path, tz)
-    saved, lock = results / "idea21_result.json", Path(f"{path}.idea21_run.json")
+    saved, lock = results / f"{c.prefix}_result.json", Path(f"{path}.{c.prefix}_run.json")
     if not fake:
         if d := _done((saved, lock)):
             return d["verdict"], "This test has already run. Saved result:\n\n" + d["report"]
         if not audited:
             raise DataError("real data needs an auditor's APPROVE first. "
                             "Add --audited only after one is recorded.")
-        gate = _done((results / "idea21_count.json", Path(f"{path}.idea21_count.json")))
+        gate = _done((results / f"{c.prefix}_count.json", Path(f"{path}.{c.prefix}_count.json")))
         if gate is None or gate["numbers"].get("fills", 0) < c.min_trades:
-            raise DataError(f"idea 21 needs a count of {c.min_trades}+ fills first")
+            raise DataError(f"idea {c.idea} needs a count of {c.min_trades}+ fills first")
         tree = code_tree()
         if tree is None or gate.get("code_tree") != tree:
             raise DataError("the code changed since the count, so it can't be scored (B15)")
@@ -611,15 +622,15 @@ def run(path: Path, out: Path, results: Path, tz: str, audited: bool,
         "real_wait_median": float(pd.Series(result.waits).median()) if result.waits else None,
         "real_fill_hours": dict(sorted(result.fill_hours.items()))}
     label = f"{'FAKE' if fake else 'real MES'}, {bars[0].ts:%Y-%m-%d} to {bars[-1].ts:%Y-%m-%d}"
-    text = report(verdict, numbers, label, 21) + (
+    text = report(verdict, numbers, label, c.idea) + (
         "\nDiagnostic only. Median wait to fill, minutes: real "
         f"{numbers['real_wait_median']}, random {numbers.get('random_wait_median')}. "
         f"Fill hours (New York), real {numbers['real_fill_hours']}, random "
         f"{numbers.get('random_fill_hours')}.\n")
     out.mkdir(parents=True, exist_ok=True)
-    (out / "idea21_report.md").write_text(text)
+    (out / f"{c.prefix}_report.md").write_text(text)
     rows = [asdict(t) | {"side": t.side.name} for t in result.trades]
-    pd.DataFrame(rows).to_csv(out / "idea21_trades.csv", index=False)
+    pd.DataFrame(rows).to_csv(out / f"{c.prefix}_trades.csv", index=False)
     if not fake:
         record = _record(path, bars, verdict, numbers, text, code_tree())
         lock.write_text(record)
