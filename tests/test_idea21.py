@@ -413,7 +413,10 @@ def test_random_draws_one_trade_per_fill_matched_on_the_fill_time(fake_bars, mon
 
 # Settings, guards and the command line
 
-def test_settings():
+def test_settings(monkeypatch):
+    from treeframe import report
+
+    monkeypatch.setattr(report, "IDEAS_TESTED", 18)  # as it was when idea 21 ran
     c = idea_21()
     assert (c.contracts, c.stop_pts, c.target_pts, c.bounce_pts, c.bounce_bars) == \
         (10, 5, 12.5, 12.5, 6)
@@ -476,3 +479,7 @@ def test_scored_run_guards(tmp_path, monkeypatch):
 def test_cli_runs_idea_21_on_fake_data(tmp_path, capsys):
     assert main(["entry-a", "--idea", "21", "--count-only", "--results", str(tmp_path)]) == 0
     assert "Idea 21 count gate" in capsys.readouterr().out
+
+
+def test_after_idea_21_the_next_bar_is_stricter():
+    assert idea_21().p_limit == pytest.approx(0.05 / 20)

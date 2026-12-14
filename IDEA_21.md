@@ -1,6 +1,7 @@
 # Idea 21: Entry A, buy limit at a retested support line. Rules, version 1
 
-**Written before any idea 21 code. Not tested. Nothing has passed.** Copied from the project's
+**Result: FAIL (December 13, 2026). -$50.99 a trade over 339 trades, worse than random entries.
+Idea 21 ends.** Rules written before any idea 21 code. Nothing has passed. Copied from the project's
 `IDEA_21_PROPOSAL.md` (researcher, final version about 6:55 PM Pacific, December 11, 2026), after
 audit 08, its recheck and Marco's cards 1 to 4. Rules marked "Builder" were added before coding and
 need the code auditor's check.

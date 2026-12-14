@@ -530,8 +530,11 @@ def test_average_without_the_best_trade():
 
 # Idea 20 (IDEA_20.md): one bounce, no RSI, count gate
 
-def test_idea_20_settings():
+def test_idea_20_settings(monkeypatch):
+    from treeframe import report
     from treeframe.entry_a import idea_20
+
+    monkeypatch.setattr(report, "IDEAS_TESTED", 18)  # as it was when idea 20 was counted
 
     c = idea_20()
     assert (c.idea, c.proven_bounces, c.rsi_below) == (20, 1, None)
@@ -704,6 +707,7 @@ def test_the_bar_is_never_easier_than_5_percent_over_19(monkeypatch):
     from treeframe import report
     from treeframe.entry_a import idea_20
 
+    monkeypatch.setattr(report, "IDEAS_TESTED", 18)
     assert idea_20().scored_ideas == 19
     monkeypatch.setattr(report, "IDEAS_TESTED", 19)  # idea 19 scored first
     assert idea_20().p_limit == pytest.approx(0.05 / 20)
