@@ -54,7 +54,7 @@ Both versions run so we can see whether RSI and MACD add anything.
 
 ## 2c. Results log (holdout unopened)
 
-**Status: nothing has passed.** V1, V2 and the dip buy are all retired.
+**Status: nothing has passed.** V1, V2, the dip buy, Entry A (ideas 18, 20, 21, 22) are all retired.
 
 **Entry A (idea 18): NOT ENOUGH TRADES (December 10, 2026, one run).** Rules in
 [ENTRY_A.md](ENTRY_A.md), audits 02 to 04, approved by Marco. Databento MES, May 6, 2019 to July 17,
@@ -78,6 +78,78 @@ too strict together, as audit 03 warned. **No profit or loss was computed for an
 Audit 05 agreed: with only 22 evenings holding two bounces and at most 3 alerts each, no bug or
 reading of a rule could have reached 100 trades. A looser version is a new idea (20 or later, since 19
 is the flip), and its rules must say these counts were already seen.
+
+**Idea 20 (Entry A, one bounce, no RSI):** rules in [IDEA_20.md](IDEA_20.md), labeled as chosen after
+seeing idea 18's counts. **Count gate: NOT ENOUGH TRADES (December 10, 2026, one run).** Same data
+as idea 18, holdout not opened. **3 alerts, 1 filled, 2 not filled**, against 100 needed. No exit,
+profit or loss was computed. Audits 06, 07 and the 07 recheck approved it; it ran from the audited
+code tree `da6d258`. Result in `results/idea20_count.json`. Idea 20 ends here; no rule is loosened,
+and the number 20 isn't reused. No diagnostics were run after it, so nothing new was seen.
+
+**Idea 21 (buy limit at a retested support line, a V1 zone or session VWAP):** rules in
+[IDEA_21.md](IDEA_21.md), written after Marco's corrections of December 11 and labeled as Entry A's
+third version, close to V1's levels. Audit 09 (response 2) rejected the random comparison as too easy
+to pass by luck; before any result, Marco approved one random trade per fill, matched on the fill's
+half-hour (about 7:35 PM Pacific). SPEC section 1's alert window and hold don't apply to idea 21 (its
+rule C11). Audits 08, 09 and the 09 recheck approved the rules and code (tree `def4fe2`).
+**Count gate: ENOUGH FILLS (December 12, 2026, one run).** Same data as ideas 18 and 20, holdout not
+opened: **567 alerts, 326 filled, 241 not filled.** No exit, profit or loss was computed. Result in
+`results/idea21_count.json`.
+
+**Scored run: FAIL (December 13, 2026, one run, Marco's yes at 10:00 PM Pacific).** Same code tree
+`def4fe2` and data as the count. Result in `results/idea21_result.json`.
+
+| | Idea 21 |
+|---|---:|
+| Alerts / filled trades | 581 / 339 |
+| Win rate | 35.4% |
+| Average per trade, after fees and slippage | **-$50.99** |
+| 95% range | -$84.10 to -$18.53 |
+| Total | -$17,285.80 |
+| Average without the best trade | -$52.95 |
+| Random entries, same half-hours | -$36.06 a trade; odds random does as well 0.94 (needed under 0.0026) |
+| Outcomes | 193 stops, 35 targets, 111 time exits |
+| Worst trade | -$499.70 (3 trades lost more than $300 on gaps past the stop) |
+
+By year, only 2020 (+$9.60, 82 trades) and 2021 (+$37.26, 23) were positive. 2025 and 2026 were the
+worst (-$57.64 and -$113.40). **It lost more than random entries at the same times.** Diagnostic: real
+orders waited a median 47 minutes to fill, random ones 6.
+
+The scored run made more alerts and fills (581, 339) than the count (567, 326), as rule B16 allowed:
+the count held each fill for the longest trade, so it blocked some alerts that the scored run made.
+
+**Idea 21 ends here.** No rule is loosened. Its rules said a fourth version must come from Marco's
+logged trades only *if idea 21 stopped at the count*, which it didn't, so that rule doesn't formally
+apply (corrected after audit 10; this line first misquoted it). Builder and auditors still recommend
+Marco's trade log next.
+
+**Idea 22 (idea 21 with zones only, no VWAP):** rules in [IDEA_22.md](IDEA_22.md). Chosen about 5
+minutes after idea 21 failed; audit 10 and the builder advised not running it, and Marco chose to go
+ahead (December 13, 2026, about 10:21 PM Pacific). Weak evidence whatever it shows. Idea 21's trades
+haven't been looked at by level and won't be. Audit 11 approved the code (tree `c925b70`).
+**Count gate: ENOUGH FILLS (December 13, 2026, one run, Marco: "lets do it just to see").** Same data,
+holdout not opened: **373 alerts, 197 filled, 176 not filled.** No exit, profit or loss was computed.
+Result in `results/idea22_count.json`.
+
+**Scored run: FAIL (December 13, 2026, one run, Marco's yes at 10:56 PM Pacific).** Same code tree
+`c925b70` and data as the count. Result in `results/idea22_result.json`.
+
+| | Idea 22 |
+|---|---:|
+| Alerts / filled trades | 385 / 209 |
+| Win rate | 34.0% |
+| Average per trade, after fees and slippage | **-$50.84** |
+| 95% range | -$93.48 to -$7.75 |
+| Total | -$10,624.80 |
+| Average without the best trade | -$54.03 |
+| Random entries, same half-hours | -$35.59 a trade; odds random does as well 0.88 (needed under 0.0025) |
+| Outcomes | 124 stops, 26 targets, 59 time exits |
+| Worst trade | -$499.70 (3 trades lost more than $300) |
+
+By year, only 2020 (+$47.49, 49 trades) and 2021 (+$27.22, 13) were positive; 2025 and 2026 were the
+worst (-$76.42 and -$125.45). **Like idea 21, it lost more than random entries at the same times.**
+Real orders waited a median 44 minutes to fill, random ones 6. **Idea 22 ends here.** No rule is
+loosened. Idea 21's trades were never split by level.
 
 Dip buy (both data sets were also used by the research it came from):
 
@@ -216,14 +288,16 @@ target. Timeouts make the true figure higher.
 - **Baseline:** random entries with the same side, half-hour of day, bracket and costs, 500 times
   (5,000 for Entry A).
 - Verdict is "promising" only with 100+ trades, an average-profit 95% CI above $0, **and** less than
-  0.28% odds of random matching it (5% split over the 18 ideas tested so far). Each new idea raises the
-  bar: the next one needs 0.26% (5% ÷ 19). Otherwise the report says there is no edge.
+  0.25% odds of random matching it (5% split over the 20 ideas tested so far). Each new idea raises the
+  bar: the next one needs 0.24% (5% ÷ 21). Otherwise the report says there is no edge.
 - **Count of ideas:** V1 x3, V2 x2, V1 15/40 x3, V1 30/60 x3, V1 early exit x3, dip buy x2, foreign
-  dip x1, Entry A x1 = **18**. A separate review also estimated 150 V1 entry filters and 27 exits. The 59-point
+  dip x1, Entry A x1, idea 21 x1, idea 22 x1 = **20**. A separate review also estimated 150 V1 entry filters and 27 exits. The 59-point
   dip stop is one of those 27, so it was picked from the same data. The research report behind the
   dip buy tried **100+** more combinations. Counting those, the 0.28% bar is too easy for any idea
   taken from that report.
 - Entry A's data, 2019 to July 2026, is not fully unseen: V1, V2 and the dip buy used those years.
+- **Count-only runs** (no profit or loss seen, so they don't raise the bar): **3** (idea 20, not
+  enough trades; ideas 21 and 22, enough fills). Listed so a search through variants stays visible.
 - **Risk limit:** at most $300 a trade, costs included. V1's 10 contracts break this (about $325 when
   stopped). One contract with a 59-point stop loses $297.47.
 
@@ -240,7 +314,8 @@ src/treeframe/
   strategy.py    V1 rules (section 2)
   strategy_v2.py V2 rules (section 2b)
   strategy_dip.py dip buy rules (section 2e)
-  entry_a.py     Entry A, idea 18 (ENTRY_A.md)
+  entry_a.py     Entry A, ideas 18 (ENTRY_A.md) and 20 (IDEA_20.md)
+  idea21.py      ideas 21 (IDEA_21.md) and 22 (IDEA_22.md)
   market_calendar.py  holidays and half days
   foreign.py     foreign index test (section 2f)
   risk.py        the limits in section 1

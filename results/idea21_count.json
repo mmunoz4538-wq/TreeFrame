@@ -1,0 +1,17 @@
+{
+  "run_at": "2026-12-13T04:47:29+00:00",
+  "verdict": "ENOUGH FILLS, SCORED RUN ALLOWED",
+  "code": "a49a41fd4ac249b12f9e2c864ab1badd00d971d0",
+  "code_tree": "def4fe23f48f4bc6d1bc7a45d214fb48c36843b4",
+  "data_file": "mes_2019.csv.gz",
+  "data_sha256": "eb0f2f4de9becd54da162ab85d91dbf8046f8f38ab2a744f1fd74ded9ec227b7",
+  "rows_used": 2537219,
+  "first_candle": "2019-05-06T00:00:00+00:00",
+  "last_candle": "2026-07-17T20:59:00+00:00",
+  "numbers": {
+    "alerts": 567,
+    "fills": 326,
+    "unfilled": 241
+  },
+  "report": "# Idea 21 count gate: ENOUGH FILLS, SCORED RUN ALLOWED\n\nData: real MES, 2019-05-06 to 2026-07-17. Holdout not opened. No exit, profit or loss was computed.\n\n| | |\n|---|---:|\n| Alerts | 567 |\n| Filled | 326 |\n| Not filled | 241 |\n| Needed | 100 |\n"
+}

@@ -1,0 +1,100 @@
+{
+  "run_at": "2026-12-14T06:58:19+00:00",
+  "verdict": "FAIL",
+  "code": "0d86dd2d87d3213823b5d822564e8c876b11a5e7",
+  "code_tree": "c925b70a56cd77834d9e95d5c22b3190df56f2b7",
+  "data_file": "mes_2019.csv.gz",
+  "data_sha256": "eb0f2f4de9becd54da162ab85d91dbf8046f8f38ab2a744f1fd74ded9ec227b7",
+  "rows_used": 2537219,
+  "first_candle": "2019-05-06T00:00:00+00:00",
+  "last_candle": "2026-07-17T20:59:00+00:00",
+  "numbers": {
+    "alerts": 385,
+    "filled": 209,
+    "unfilled": 176,
+    "win_rate": 0.3397129186602871,
+    "avg": -50.836363636363636,
+    "avg_ci": [
+      -93.48149252951016,
+      -7.750579344948087
+    ],
+    "total": -10624.8,
+    "avg_without_best": -54.026923076923076,
+    "outcomes": {
+      "stop": 124,
+      "timeout": 59,
+      "target": 26
+    },
+    "ambiguous": 0,
+    "worst": -499.7,
+    "over_300": 3,
+    "fill_rate": 0.5428571428571428,
+    "random": {
+      "runs": 5000,
+      "mean_avg": -35.58973684210526,
+      "p_value": 0.8844231153769246,
+      "fill_rate": 0.8340416701584679
+    },
+    "p_limit": 0.0025,
+    "by_year": {
+      "2019": {
+        "trades": 3,
+        "avg": -170.53333333333333
+      },
+      "2020": {
+        "trades": 49,
+        "avg": 47.493877551020404
+      },
+      "2021": {
+        "trades": 13,
+        "avg": 27.22307692307693
+      },
+      "2022": {
+        "trades": 33,
+        "avg": -59.169696969696965
+      },
+      "2023": {
+        "trades": 3,
+        "avg": -3.8666666666666742
+      },
+      "2024": {
+        "trades": 7,
+        "avg": -94.34285714285714
+      },
+      "2025": {
+        "trades": 51,
+        "avg": -76.4156862745098
+      },
+      "2026": {
+        "trades": 50,
+        "avg": -125.45
+      }
+    },
+    "random_trades_per_run": 209.0,
+    "random_wait_median": 6.0,
+    "random_fill_hours": {
+      "0": 73517,
+      "1": 113193,
+      "2": 190614,
+      "18": 60420,
+      "19": 89006,
+      "20": 167663,
+      "21": 159874,
+      "22": 104532,
+      "23": 86181
+    },
+    "real_wait_median": 44.0,
+    "real_fill_hours": {
+      "0": 13,
+      "1": 22,
+      "2": 29,
+      "18": 18,
+      "19": 19,
+      "20": 40,
+      "21": 32,
+      "22": 19,
+      "23": 17
+    }
+  },
+  "report": "# Entry A (idea 22): FAIL\n\nData: real MES, 2019-05-06 to 2026-07-17. Fees and slippage included. Holdout not opened.\n\n| | |\n|---|---:|\n| Alerts | 385 |\n| Filled trades | 209 |\n| Win rate | 34.0% |\n| Average per trade | $-50.84 |\n| 95% range | $-93.48 to $-7.75 |\n| Total | $-10,624.80 |\n| Average without the best trade | $-54.03 |\n| Worst trade | $-499.70 |\n| Trades that lost more than $300 | 3 |\n| Alerts filled | 54.3% |\n| Random orders filled | 83.4% |\n| Random entries, average | $-35.59 |\n| Odds random does as well | 0.8844 (needs under 0.0025) |\n\n| Year | Trades | Average |\n|---|---:|---:|\n| 2019 | 3 | $-170.53 |\n| 2020 | 49 | $47.49 |\n| 2021 | 13 | $27.22 |\n| 2022 | 33 | $-59.17 |\n| 2023 | 3 | $-3.87 |\n| 2024 | 7 | $-94.34 |\n| 2025 | 51 | $-76.42 |\n| 2026 | 50 | $-125.45 |\n\nOutcomes: {'stop': 124, 'timeout': 59, 'target': 26}. Candles with both stop and target: 0.\n\nDiagnostic only. Median wait to fill, minutes: real 44.0, random 6.0. Fill hours (New York), real {0: 13, 1: 22, 2: 29, 18: 18, 19: 19, 20: 40, 21: 32, 22: 19, 23: 17}, random {0: 73517, 1: 113193, 2: 190614, 18: 60420, 19: 89006, 20: 167663, 21: 159874, 22: 104532, 23: 86181}.\n"
+}
