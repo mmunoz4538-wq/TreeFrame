@@ -118,8 +118,10 @@ orders waited a median 47 minutes to fill, random ones 6.
 The scored run made more alerts and fills (581, 339) than the count (567, 326), as rule B16 allowed:
 the count held each fill for the longest trade, so it blocked some alerts that the scored run made.
 
-**Idea 21 ends here.** No rule is loosened. As its rules say, any fourth version of Entry A must take
-its rules from Marco's own logged trades.
+**Idea 21 ends here.** No rule is loosened. Its rules said a fourth version must come from Marco's
+logged trades only *if idea 21 stopped at the count*, which it didn't, so that rule doesn't formally
+apply (corrected after audit 10; this line first misquoted it). Builder and auditors still recommend
+Marco's trade log next.
 
 Dip buy (both data sets were also used by the research it came from):
 
