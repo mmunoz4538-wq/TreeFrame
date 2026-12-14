@@ -13,6 +13,12 @@
   anyway, labeled as weak evidence?", answered **"Go ahead anyway"**. Asked whether "only looking at the
   bounce" means idea 21's entry or buying the bounce itself, answered **"Retest entry (as idea 21)"**.
 
+**Before the count (December 13, 2026, 10:53 PM Pacific):** audit 11 approved the code (tree
+`c925b70`). Marco answered "lets do it just to see": his yes to running the count once. He did not
+answer the question about idea 21's trades in words; the trade file
+`reports/idea21/idea21_trades.csv` exists only in the builder's cloud workspace, was never sent to him,
+and the builder has not opened it.
+
 ## Honest label
 
 - **A rescue attempt: chosen about 5 minutes after idea 21 failed.** Idea 21 lost $50.99 a trade over 339
