@@ -99,6 +99,9 @@ trade hits stop or target. 11 contracts would lose $302.17. A gap past the stop 
 comparison change, and approved running idea 21's count once on `mes_2019.csv.gz`, after the 09
 recheck approved the code (tree `def4fe2`).
 
+**Count gate, December 12, 2026:** 567 alerts, 326 filled. **Marco's yes to the one scored run,
+December 13, 2026, 10:00 PM Pacific.**
+
 ## Builder rules (added before code, for the code auditor)
 
 | # | Rule |
