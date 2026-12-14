@@ -19,6 +19,9 @@ answer the question about idea 21's trades in words; the trade file
 `reports/idea21/idea21_trades.csv` exists only in the builder's cloud workspace, was never sent to him,
 and the builder has not opened it.
 
+**Count gate, December 13, 2026:** 373 alerts, 197 filled. **Marco's yes to the one scored run,
+December 13, 2026, 10:56 PM Pacific.**
+
 ## Honest label
 
 - **A rescue attempt: chosen about 5 minutes after idea 21 failed.** Idea 21 lost $50.99 a trade over 339
